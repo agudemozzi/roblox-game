@@ -19,6 +19,19 @@ Convención de nombres de Rojo:
 - `Algo.client.luau` → `LocalScript` (corre en el cliente)
 - `Algo.luau` → `ModuleScript` (se usa con `require`)
 
+## El juego
+
+Saltás entre torres cargando el salto: cuanto más tiempo mantenés apretado, más lejos llegás, pero no ves dónde vas a caer. Si errás, caés a la lava y volvés a empezar. El plan completo está en [`docs/PLAN.md`](docs/PLAN.md).
+
+| | PC | Celular |
+|---|---|---|
+| Caminar | WASD | Joystick de la izquierda |
+| Cargar y saltar | Mantener **Espacio** y soltar | Mantener el botón **SALTAR** y soltar |
+| Apuntar | Mover la cámara (clic derecho + mouse). Mientras cargás el personaje mira hacia donde apunta la cámara. | Arrastrar la pantalla |
+| Corregir en el aire | WASD | Joystick |
+
+Solo se puede cargar quieto y en el piso. Con carga casi máxima, al aterrizar el personaje trastabilla unos studs hacia adelante.
+
 ## Primera vez (una sola vez por PC)
 
 1. Instalá **Git**, **VS Code** y **Roblox Studio**.

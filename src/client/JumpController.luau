@@ -1,0 +1,269 @@
+--!strict
+-- Salto cargado: mantener apretado para cargar, soltar para saltar.
+--
+-- Estados:
+--   Idle       en el piso; se puede caminar y empezar a cargar
+--   Charging   cargando; no camina, solo gira siguiendo la cámara
+--   Airborne   en el aire; la velocidad horizontal la controlamos nosotros
+--              (el Humanoid frenaría el salto en seco si lo dejáramos)
+--   Stumbling  trastabilleo al aterrizar con carga casi máxima
+
+local ContextActionService = game:GetService("ContextActionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local JumpPhysics = require(ReplicatedStorage.Shared.JumpPhysics)
+local HudController = require(script.Parent.HudController)
+
+local ACTION_NAME = "ChargeJump"
+local LANDING_GRACE = 0.1 -- segundos después de saltar en los que no se detecta aterrizaje
+local COLLISION_SPEED_DIFF = 20 -- si la velocidad real difiere tanto de la nuestra, chocamos con algo
+
+type State = "Idle" | "Charging" | "Airborne" | "Stumbling"
+
+local JumpController = {}
+
+local player = Players.LocalPlayer
+
+local state: State = "Idle"
+local humanoid: Humanoid? = nil
+local root: BasePart? = nil
+
+local chargeStart = 0
+local launchCharge = 0
+local launchTime = 0
+local launchPosition = Vector3.zero
+local baseHorizontal = Vector3.zero -- velocidad horizontal del lanzamiento
+local airDelta = Vector3.zero -- corrección acumulada con el control en el aire
+local lastSetHorizontal = Vector3.zero
+local collided = false
+local stumbleDirection = Vector3.zero
+local stumbleStart = 0
+
+local function flatten(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+local function cameraFlatLook(): Vector3
+	local camera = workspace.CurrentCamera
+	if camera then
+		local flat = flatten(camera.CFrame.LookVector)
+		if flat.Magnitude > 1e-3 then
+			return flat.Unit
+		end
+	end
+	return -Vector3.zAxis
+end
+
+local function isGrounded(hum: Humanoid): boolean
+	return hum.FloorMaterial ~= Enum.Material.Air
+end
+
+local function enterIdle()
+	state = "Idle"
+	HudController.setCharge(nil)
+	local hum = humanoid
+	if hum then
+		hum.WalkSpeed = Config.WalkSpeed
+		hum.AutoRotate = true
+	end
+end
+
+local function startCharge()
+	local hum, hrp = humanoid, root
+	if state ~= "Idle" or not hum or not hrp or hum.Health <= 0 then
+		return
+	end
+	if not isGrounded(hum) then
+		return
+	end
+	if flatten(hrp.AssemblyLinearVelocity).Magnitude > Config.ChargeMaxSpeed then
+		return
+	end
+	state = "Charging"
+	chargeStart = os.clock()
+	hum.WalkSpeed = 0
+	hum.AutoRotate = false
+end
+
+local function releaseCharge()
+	if state ~= "Charging" then
+		return
+	end
+	local hum, hrp = humanoid, root
+	if not hum or not hrp then
+		enterIdle()
+		return
+	end
+
+	local charge = math.clamp((os.clock() - chargeStart) / Config.ChargeTime, 0, 1)
+	local velocity = JumpPhysics.launchVelocity(charge, hrp.CFrame.LookVector)
+
+	launchCharge = charge
+	launchTime = os.clock()
+	launchPosition = hrp.Position
+	baseHorizontal = flatten(velocity)
+	airDelta = Vector3.zero
+	lastSetHorizontal = baseHorizontal
+	collided = false
+
+	state = "Airborne"
+	HudController.setCharge(nil)
+	hum.WalkSpeed = 0
+	hum.AutoRotate = false
+	hrp.AssemblyLinearVelocity = velocity
+	hum:ChangeState(Enum.HumanoidStateType.Freefall)
+end
+
+local function onLanded(hum: Humanoid, hrp: BasePart)
+	-- Medición de debug: distancia real contra la teórica
+	local realDistance = flatten(hrp.Position - launchPosition).Magnitude
+	local expected = JumpPhysics.maxRange(JumpPhysics.chargeToSpeed(launchCharge), hrp.Position.Y - launchPosition.Y)
+	local expectedText = if expected then string.format("%.1f", expected) else "n/a"
+	print(
+		`[Jump] carga={string.format("%.2f", launchCharge)} | distancia real={string.format("%.1f", realDistance)} | esperada (sin control en el aire)={expectedText}`
+	)
+
+	if launchCharge >= Config.StumbleThreshold then
+		local direction = if collided then flatten(hrp.AssemblyLinearVelocity) else baseHorizontal + airDelta
+		if direction.Magnitude < 0.1 then
+			direction = flatten(hrp.CFrame.LookVector)
+		end
+		stumbleDirection = direction.Unit
+		stumbleStart = os.clock()
+		state = "Stumbling"
+	else
+		local velocity = hrp.AssemblyLinearVelocity
+		hrp.AssemblyLinearVelocity = Vector3.new(0, velocity.Y, 0)
+		hum.WalkSpeed = Config.WalkSpeed
+		hum.AutoRotate = true
+		state = "Idle"
+	end
+end
+
+local function onHeartbeat(dt: number)
+	local hum, hrp = humanoid, root
+	if not hum or not hrp or hum.Health <= 0 then
+		return
+	end
+
+	if state == "Charging" then
+		if not isGrounded(hum) then
+			enterIdle()
+			return
+		end
+		HudController.setCharge((os.clock() - chargeStart) / Config.ChargeTime)
+		-- El personaje mira hacia donde apunta la cámara
+		local position = hrp.Position
+		hrp.CFrame = CFrame.lookAt(position, position + cameraFlatLook())
+	elseif state == "Airborne" then
+		local current = hrp.AssemblyLinearVelocity
+
+		if not collided then
+			-- Si algo nos frenó o desvió (chocamos con una torre), dejamos de forzar la velocidad
+			if (flatten(current) - lastSetHorizontal).Magnitude > COLLISION_SPEED_DIFF then
+				collided = true
+			end
+		end
+
+		if not collided then
+			-- Control en el aire: el input empuja un poco, con un tope total por salto
+			local push = flatten(hum.MoveDirection) * Config.AirControlAccel * dt
+			local delta = airDelta + push
+			if delta.Magnitude > Config.AirControlMaxDelta then
+				delta = delta.Unit * Config.AirControlMaxDelta
+			end
+			airDelta = delta
+
+			local desired = baseHorizontal + airDelta
+			lastSetHorizontal = desired
+			hrp.AssemblyLinearVelocity = Vector3.new(desired.X, current.Y, desired.Z)
+		end
+
+		if os.clock() - launchTime > LANDING_GRACE and isGrounded(hum) then
+			onLanded(hum, hrp)
+		end
+	elseif state == "Stumbling" then
+		local elapsed = os.clock() - stumbleStart
+		local current = hrp.AssemblyLinearVelocity
+		if elapsed >= Config.StumbleDuration then
+			hrp.AssemblyLinearVelocity = Vector3.new(0, current.Y, 0)
+			enterIdle()
+		else
+			-- Frena de forma gradual; el recorrido total es StumbleDistance
+			local speed = 2 * (Config.StumbleDistance / Config.StumbleDuration) * (1 - elapsed / Config.StumbleDuration)
+			local push = stumbleDirection * speed
+			hrp.AssemblyLinearVelocity = Vector3.new(push.X, current.Y, push.Z)
+		end
+	end
+end
+
+local function onAction(
+	_actionName: string,
+	inputState: Enum.UserInputState,
+	_input: InputObject
+): Enum.ContextActionResult
+	if inputState == Enum.UserInputState.Begin then
+		startCharge()
+	elseif inputState == Enum.UserInputState.End or inputState == Enum.UserInputState.Cancel then
+		releaseCharge()
+	end
+	-- Sink: que el salto nativo de Roblox no se entere de esta tecla
+	return Enum.ContextActionResult.Sink
+end
+
+local function onCharacterAdded(character: Model)
+	local hum = character:WaitForChild("Humanoid") :: Humanoid
+	local hrp = character:WaitForChild("HumanoidRootPart") :: BasePart
+	humanoid = hum
+	root = hrp
+
+	-- Sin salto nativo. Con JumpPower en 0 el botón de salto del celular también se oculta.
+	hum.JumpPower = 0
+	hum.JumpHeight = 0
+	hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+
+	enterIdle()
+	hum.Died:Connect(function()
+		if humanoid == hum then
+			enterIdle()
+		end
+	end)
+end
+
+local function styleTouchButton()
+	ContextActionService:SetTitle(ACTION_NAME, "SALTAR")
+	ContextActionService:SetPosition(ACTION_NAME, UDim2.new(1, -150, 1, -150))
+	-- El botón se crea de forma asíncrona; reintentamos unas veces
+	for _ = 1, 10 do
+		local button = ContextActionService:GetButton(ACTION_NAME)
+		if button then
+			button.Size = UDim2.fromOffset(110, 110)
+			return
+		end
+		task.wait(0.25)
+	end
+end
+
+function JumpController.start()
+	ContextActionService:BindActionAtPriority(
+		ACTION_NAME,
+		onAction,
+		true, -- crea el botón táctil en celulares
+		Enum.ContextActionPriority.High.Value,
+		Enum.KeyCode.Space,
+		Enum.KeyCode.ButtonA
+	)
+	task.spawn(styleTouchButton)
+
+	RunService.Heartbeat:Connect(onHeartbeat)
+
+	player.CharacterAdded:Connect(onCharacterAdded)
+	if player.Character then
+		task.spawn(onCharacterAdded, player.Character)
+	end
+end
+
+return JumpController
