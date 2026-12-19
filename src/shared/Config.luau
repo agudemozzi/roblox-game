@@ -54,12 +54,12 @@ local Config = {
 	-- Sonidos: IDs de Roblox ("rbxassetid://123..."). Vacío = sin sonido.
 	-- Los archivos están en assets/sounds: subirlos con Asset Manager > Bulk Import y pegar los IDs.
 	BonusSoundIds = {
-		[2] = "",
-		[3] = "",
-		[4] = "",
-		[5] = "",
+		[2] = "rbxassetid://95368008842352",
+		[3] = "rbxassetid://87891950354965",
+		[4] = "rbxassetid://79327552976744",
+		[5] = "rbxassetid://124515717174471",
 	} :: { [number]: string },
-	LandSoundId = "", -- tic suave al sumar un punto normal
+	LandSoundId = "rbxassetid://114320280070137", -- tic suave al sumar un punto normal
 
 	-- Puntos
 	MaxSkip = 5, -- máximo de torres que cuenta un solo salto
