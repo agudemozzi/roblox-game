@@ -194,7 +194,7 @@ Cada fase es un PR aparte. Antes de abrirlo, correr `stylua src`, `selene src` y
 
 **Aceptación:** las monedas se acumulan entre sesiones, se puede comprar y equipar una estela y la compra queda guardada.
 
-## 8. Plataformas: primero el celular
+## 8. Plataformas: celular y PC
 
 Según el informe anual de Roblox de 2024, **cerca del 80% de los usuarios diarios juegan desde el celular, el 17% desde PC y el 3% desde consolas** (Xbox y PlayStation juntas). La guía oficial de Roblox también recomienda diseñar la interfaz primero para el celular. Por eso:
 
@@ -206,15 +206,13 @@ Según el informe anual de Roblox de 2024, **cerca del 80% de los usuarios diari
 - **Rendimiento:** pocas partes (las torres viejas se borran), materiales simples, partículas cortas y `StreamingEnabled` activado. La meta es que vaya a 60 fps en un celular de gama media.
 - Probar siempre con el emulador de dispositivos de Studio (Test → Device), en un teléfono chico y en una tablet.
 
-**Consola y joystick (PlayStation y Xbox)**
-- El mismo esquema que en el celular: stick izquierdo para caminar y para el control en el aire, stick derecho para la cámara (apuntar) y **botón A / Cruz** para cargar el salto (mantener y soltar). Sale casi gratis si usamos `ContextActionService` con `ButtonA`.
-- Nada de botones de UI que solo se puedan tocar con el mouse. La tienda de la Fase 5 tiene que poder usarse con el joystick (`GuiService.SelectedObject`).
-- Textos grandes, porque en consola el juego se mira en una tele a distancia.
+**Consola y joystick (fuera de foco)**
+- No es prioridad. Se deja `ButtonA` en el mismo bind del salto porque no cuesta nada, pero no se diseña ni se prueba especialmente para consola.
 
 **PC**
 - Espacio para cargar, WASD para moverse y el mouse para la cámara.
 
-**Aceptación transversal (desde la Fase 1):** cada fase se prueba en PC, en el emulador de celular y con un joystick (o el emulador de consola de Studio) antes de darla por terminada.
+**Aceptación transversal (desde la Fase 1):** cada fase se prueba en PC y en el emulador de celular de Studio antes de darla por terminada.
 
 ## 9. Instrucciones para quien implemente (Sonnet)
 
@@ -231,4 +229,4 @@ Según el informe anual de Roblox de 2024, **cerca del 80% de los usuarios diari
 3. **Carga:** sube hasta el máximo y se queda ahí. Ir a fondo tiene el costo del trastabilleo.
 4. **Recorrido:** compartido entre todos los jugadores del servidor.
 5. **Caminar y control en el aire:** sí, con velocidad reducida en la torre y control limitado en el aire.
-6. **Plataformas:** primero el celular, después la PC. La consola se soporta con el mismo esquema de controles.
+6. **Plataformas:** el foco está en el celular y la PC. La consola queda fuera de foco.
