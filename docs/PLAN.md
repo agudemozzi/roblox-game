@@ -10,12 +10,14 @@ El jugador está parado sobre una torre. **Mantiene apretado Espacio** para carg
 
 | Regla | Decisión |
 |---|---|
-| Movimiento | **No se puede caminar.** El único control es cargar y soltar el salto. Sin esta regla, el jugador podría acercarse al borde caminando y se perdería la gracia. |
-| Dirección del salto | **Automática.** Al aterrizar, el personaje gira solo hacia la torre siguiente. El jugador decide únicamente la fuerza. |
+| Movimiento en la torre | **Se puede caminar** sobre la tapa de la torre (WASD o joystick), a una velocidad reducida (`WalkSpeed` de 12) para poder ajustar la posición con precisión. Si te caés del borde caminando, perdés. |
+| Dirección del salto | **La elige el jugador.** El salto sale hacia donde mira el personaje. Mientras carga, el personaje gira para mirar hacia donde apunta la cámara (como el *shift lock*), así se apunta con el mouse o el dedo. |
 | Carga | Arranca al apretar Espacio (en el celular, un botón en pantalla, y en el joystick, el botón A). Llega al máximo en `ChargeTime` segundos y ahí se queda fija. Se suelta el botón y salta. |
-| Cuándo se puede cargar | Solo con el personaje en el piso y quieto. Si se aprieta en el aire, no pasa nada. |
+| Cuándo se puede cargar | Solo con el personaje en el piso y quieto (velocidad horizontal menor a `ChargeMaxSpeed`). Si se aprieta en el aire o caminando, no pasa nada. **Mientras carga no puede caminar**, solo girar. |
+| Control en el aire | **Sí hay.** Durante el vuelo, WASD o el joystick empujan un poco al personaje hacia adelante, atrás o a los costados (según la cámara). Sirve para corregir un salto mal calculado, pero no para salvar uno muy errado: el cambio de velocidad total por salto tiene un tope (`AirControlMaxDelta`). |
 | Pista visual | Una barra de carga sin marcas de distancia, el personaje que se agacha y un sonido que va subiendo de tono. No hay ninguna línea de trayectoria. |
-| Aterrizaje | Al tocar la parte de arriba de una torre se frena el movimiento horizontal, para que el personaje no se resbale del borde. El próximo salto sale desde donde aterrizó, sin centrarlo. Eso también es parte del desafío. |
+| Aterrizaje normal | Al tocar la parte de arriba de una torre se frena el movimiento horizontal, para que el personaje no se resbale del borde. Desde ahí puede caminar para acomodarse. |
+| Aterrizaje con carga máxima (trastabilleo) | Si el salto salió con carga ≥ `StumbleThreshold` (0,95), al aterrizar el personaje **trastabilla**: sigue deslizándose `StumbleDistance` (unos 2,5 studs) hacia donde venía, durante `StumbleDuration` (0,35 s), sin poder controlarlo y con una animación de tropiezo. Si cayó cerca del borde, puede irse a la lava. Así, ir a fondo tiene un riesgo. |
 | Puntaje | Es el número de la torre más lejana a la que llegó en esa partida. Saltarse una torre está permitido, si alguien llega. |
 | Muerte | Caer por debajo del nivel de la lava (o tocarla). Muestra el puntaje y, al rato, vuelve a la torre 0. |
 | Reinicio | Rápido, en 1,5 segundos, sin pantalla de carga. En este tipo de juego el "una más" depende de que reiniciar sea instantáneo. |
@@ -23,7 +25,7 @@ El jugador está parado sobre una torre. **Mantiene apretado Espacio** para carg
 
 ## 3. Física del salto
 
-Se aplica una velocidad inicial al `HumanoidRootPart` en la dirección a la que mira el personaje, con un **ángulo fijo**:
+Se aplica una velocidad inicial al `HumanoidRootPart` en la dirección a la que mira el personaje (la que eligió con la cámara mientras cargaba), con un **ángulo fijo**:
 
 ```
 carga     c ∈ [0, 1]   (lineal según el tiempo apretado; probar también c² para tener más control en saltos cortos)
@@ -40,6 +42,13 @@ Valores iniciales en `Config.luau` (se ajustan probando):
 | `MaxLaunchSpeed` | 110 | alcance en plano de unos 62 studs |
 | `LaunchAngle` | 45° | |
 | Gravedad | la de Roblox (196,2) | no se toca |
+| `WalkSpeed` | 12 | sobre la torre (el default de Roblox es 16) |
+| `ChargeMaxSpeed` | 1 stud/s | por encima de esto no se puede empezar a cargar |
+| `AirControlAccel` | 30 studs/s² | cuánto empuja el input en el aire |
+| `AirControlMaxDelta` | 10 studs/s | tope del cambio total de velocidad horizontal por salto |
+| `StumbleThreshold` | 0.95 | carga mínima para trastabillar |
+| `StumbleDistance` | 2.5 studs | |
+| `StumbleDuration` | 0.35 s | |
 
 **Alcance teórico** (lo usa el generador para que toda torre se pueda alcanzar), con desnivel `Δh` (positivo si la torre de destino está más alta):
 
@@ -52,14 +61,16 @@ alcance = vx · t
 
 Con v=110: Δh −15 → 74 studs, Δh 0 → 62, Δh +8 → 52, Δh +15 → 36.
 
-### Cómo se controla al personaje durante el salto (punto de riesgo)
+### Cómo se controla al personaje (punto de riesgo)
 
-El personaje lo controla el `Humanoid`, que puede frenar o desviar el vuelo. El plan es el siguiente:
+El `Humanoid` de Roblox tiene su propio control en el aire: si el jugador aprieta una tecla en pleno vuelo, intenta llevar la velocidad horizontal a `WalkSpeed` (12), lo que **frenaría en seco** un salto que va a 70 studs/s. Por eso el control en el aire se hace a mano:
 
-1. Apagar los controles por defecto con el PlayerModule: `require(player.PlayerScripts:WaitForChild("PlayerModule")):GetControls():Disable()`. Eso saca WASD, el joystick y el botón de salto del celular.
-2. Desactivar el salto nativo con `Humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)` y `JumpPower = 0`.
-3. Al soltar, setear `HumanoidRootPart.AssemblyLinearVelocity = vector` y `Humanoid:ChangeState(Enum.HumanoidStateType.Freefall)`.
-4. **Verificarlo en la Fase 1:** la distancia real tiene que coincidir con la fórmula, con un error menor al 10%. Si el Humanoid frena el movimiento horizontal en el aire, la alternativa es poner `Humanoid.PlatformStand = true` mientras vuela (el vuelo queda totalmente balístico) y volver a `false` al aterrizar, enderezando el personaje.
+1. En el piso, el movimiento es el normal del Humanoid (con `WalkSpeed = 12`). Mientras carga, `WalkSpeed = 0` y el personaje gira para mirar hacia la cámara.
+2. El salto nativo se desactiva con `Humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)` y `JumpPower = 0`. Espacio (y ButtonA) se capturan con `ContextActionService:BindActionAtPriority` a prioridad alta, devolviendo `Sink` para que no lleguen al control por defecto. En el celular se oculta el botón de salto nativo y se pone uno propio.
+3. Al soltar: `HumanoidRootPart.AssemblyLinearVelocity = vector` y `Humanoid:ChangeState(Enum.HumanoidStateType.Freefall)`.
+4. **Durante el vuelo**, para que el Humanoid no interfiera: `Humanoid.WalkSpeed = 0` (o `PlatformStand = true` si con eso no alcanza). En cada `RenderStepped` se lee el input con `ControlModule:GetMoveVector()`, se lo pasa a coordenadas de la cámara (solo horizontal) y se suma `input * AirControlAccel * dt` a la velocidad, acumulando hasta `AirControlMaxDelta` en total.
+5. Al aterrizar (`Humanoid.FloorMaterial ~= Air` o un raycast corto hacia abajo): si no trastabilla, se pone la velocidad horizontal en cero. Si trastabilla, durante `StumbleDuration` se fuerza una velocidad horizontal de `StumbleDistance / StumbleDuration` en la dirección del vuelo y después se frena. Recién ahí se devuelve `WalkSpeed = 12`.
+6. **Verificarlo en la Fase 1:** sin input en el aire, la distancia real tiene que coincidir con la fórmula con un error menor al 10%. Con input, el desvío máximo tiene que rondar lo esperado por `AirControlMaxDelta` (unos ±8 studs en un salto largo). Si el Humanoid igual frena el vuelo, pasar al plan B: `PlatformStand = true` en el aire y enderezar al personaje al aterrizar.
 
 El personaje es propiedad del cliente en la red, así que **el salto se calcula y se aplica en el cliente**. El servidor solo valida dónde aterriza y si murió (ver sección 6).
 
@@ -69,6 +80,7 @@ El personaje es propiedad del cliente en la red, así que **el salto se calcula 
 - Cada torre es un `Part` anclado con los atributos `Index` (0, 1, 2, …) y `TopY`. Arriba lleva una tapa de color distinto para que se note bien dónde hay que caer.
 - Siempre hay al menos `TowersAhead = 15` torres generadas por delante del jugador que más avanzó. Las que quedan muy atrás de todos se borran, para no acumular partes.
 - La torre 0 es grande (12×12) y sirve de punto de inicio.
+- Las distancias se miden de centro a centro. Como el jugador puede caminar sobre la tapa para acercarse o alejarse, la distancia real del salto la termina de decidir él.
 
 ### Dificultad según el número de torre `n`
 
@@ -79,9 +91,9 @@ El personaje es propiedad del cliente en la red, así que **el salto se calcula 
 | Distancia horizontal entre centros | 14–22 studs | 22–48 studs |
 | Desnivel respecto de la anterior | ±2 | −12 a +10 |
 | Lado de la tapa (cuadrada) | 10 | 4 |
-| Giro de dirección respecto de la anterior | ±10° | ±45° |
+| Giro de dirección respecto de la anterior | ±15° | ±60° |
 
-**Garantía de que se puede llegar:** después de sortear la distancia y el desnivel, si la distancia supera el 85% del alcance máximo para ese `Δh`, se achica hasta ese 85%. Además, la altura absoluta se mantiene entre `MinTowerTop` y `MaxTowerTop`, para que nada quede bajo la lava ni demasiado alto.
+**Garantía de que se puede llegar:** después de sortear la distancia y el desnivel, si la distancia supera el 85% del alcance máximo para ese `Δh` (sin contar el control en el aire), se achica hasta ese 85%. Además, cuando la carga máxima hace falta para llegar, la tapa de destino tiene que ser al menos de `StumbleDistance + 2` studs de lado, para que el trastabilleo no sea una muerte segura. Además, la altura absoluta se mantiene entre `MinTowerTop` y `MaxTowerTop`, para que nada quede bajo la lava ni demasiado alto.
 
 El generador es un **módulo puro** en `shared/`: recibe `(rng, index, previousTower)` y devuelve los datos de la torre (posición y tamaño), sin crear partes. Así se puede probar de forma aislada y más adelante permite tener un "desafío diario" con la misma semilla para todos.
 
@@ -102,7 +114,7 @@ src/
     LeaderboardService.luau  tabla global de récords (OrderedDataStore)   [Fase 3]
   client/
     Main.client.luau      arranca los controladores
-    JumpController.luau   input, carga, aplicar velocidad, detectar aterrizaje y girar hacia la próxima torre
+    JumpController.luau   input, carga, apuntar con la cámara, aplicar velocidad, control en el aire, aterrizaje y trastabilleo
     HudController.luau    barra de carga, puntaje actual, récord, pantalla de "perdiste"
 ```
 
@@ -131,18 +143,24 @@ Cada fase es un PR aparte. Antes de abrirlo, correr `stylua src`, `selene src` y
 ### Fase 1: El salto cargado (prototipo)
 
 - Extender `Config.luau` con los valores de la sección 3.
-- `JumpPhysics.luau` y `JumpController.luau`: desactivar caminar y el salto nativo, cargar con Espacio, ButtonA o un botón táctil, y aplicar la velocidad.
+- `JumpPhysics.luau` y `JumpController.luau`: `WalkSpeed` reducido, salto nativo desactivado, carga con Espacio, ButtonA o un botón táctil (solo quieto y en el piso), apuntar con la cámara mientras carga, aplicar la velocidad, control en el aire con tope, y aterrizaje con y sin trastabilleo.
 - Una barra de carga mínima en `HudController.luau`.
 - Unas 5 torres fijas de prueba, creadas por código en el servidor a distancias conocidas (15, 25, 35, 45 y 55 studs) y un piso de "lava" que por ahora solo te devuelve a la torre 0.
 - Borrar el ejemplo de monedas pasivas.
 
-**Aceptación:** no se puede caminar ni usar el salto normal. Mantener Espacio carga la barra y al soltar el personaje salta en la dirección en que mira. Con carga mínima no se llega a la torre de 15 y con la máxima se llega a la de 55. La distancia real coincide con `maxRange` con un error menor al 10% (dejar un `print` de debug con la distancia medida). En el aire no hay control.
+**Aceptación:**
+- Se puede caminar despacio sobre la torre y el salto normal de Roblox no funciona.
+- Caminando o en el aire, Espacio no hace nada. Quieto, carga la barra; mientras carga, no camina y gira siguiendo la cámara. Al soltar, salta hacia donde mira.
+- Con carga mínima no se llega a la torre de 15 y con la máxima se llega a la de 55.
+- Sin tocar nada en el aire, la distancia real coincide con `maxRange` con un error menor al 10% (dejar un `print` de debug con la distancia medida).
+- Con WASD en el aire se corrige un poco la trayectoria en las 4 direcciones, sin frenar el salto en seco y sin poder "volar".
+- Con carga máxima, al aterrizar el personaje se desliza unos 2–3 studs hacia adelante con animación de tropiezo; con carga menor, se queda donde cayó.
 
 ### Fase 2: Recorrido infinito, muerte y puntaje
 
 - `TowerGenerator.luau` y `CourseService.luau`, con la generación y la dificultad de la sección 4.
 - `RunService.luau` con la validación de la sección 6.
-- Al aterrizar: frenar el movimiento horizontal, girar hacia la torre `i+1` y avisar al servidor con `Landed(i)`.
+- Al aterrizar en una torre (cuando termina el trastabilleo, si lo hay): avisar al servidor con `Landed(i)`.
 - Una lava visible (un Part grande de material Neon naranja con un poco de transparencia) en `LavaY`.
 - HUD con el puntaje actual, el récord de la sesión y una pantalla de "Perdiste: N torres" de 1,5 s antes de reiniciar.
 - Jugadores sin colisión entre sí (CollisionGroup `Players`).
@@ -159,7 +177,8 @@ Cada fase es un PR aparte. Antes de abrirlo, correr `stylua src`, `selene src` y
 
 ### Fase 4: Sensación y presentación
 
-- Una cámara fija atrás y arriba del personaje, mirando hacia la torre siguiente, para que se pueda estimar la distancia de forma consistente. Es clave para que el juego se sienta justo.
+- Cámara: la de tercera persona de Roblox (porque se apunta con ella), con zoom limitado entre unos 10 y 25 studs para que la perspectiva sea parecida en cada salto. Es clave para que estimar la distancia se sienta justo.
+- Una animación de tropiezo prolija para el trastabilleo.
 - Al cargar, el personaje se agacha (escala o animación) y suena un tono que sube.
 - Al aterrizar, un poco de polvo y un sonido. Al caer a la lava, un splash y un sonido.
 - Colores de torres que cambian por zonas cada 25 torres, para que se note el avance.
@@ -184,9 +203,10 @@ Cada fase es un PR aparte. Antes de abrirlo, correr `stylua src`, `selene src` y
 - Implementar **una fase por PR**. Al terminar, describir en el PR cómo probarla en Studio según los criterios de aceptación. No avanzar a la fase siguiente hasta que Agustín la apruebe.
 - No hay forma de correr Studio desde el entorno de desarrollo. Hay que verificar con `rojo build`, `selene` y `stylua --check`, y dejar logs de debug claros (`[Jump]`, `[Course]`, `[Run]`) para que Agustín pueda reportar qué ve.
 
-## 9. Decisiones abiertas (para que Agustín confirme)
+## 9. Decisiones tomadas
 
-1. **¿Se ve la barra de carga?** El plan dice que sí, pero sin marcas. Otra opción más difícil es no mostrar barra, solo el agacharse y el sonido.
-2. **¿Qué hay abajo?** El plan asume lava. Los pinchos o el vacío cambian solo la estética.
-3. **¿La carga se queda en el máximo o sube y baja?** El plan dice que se queda en el máximo. Que oscile (sube, baja, sube) castiga mantener apretado demasiado tiempo y suma tensión.
-4. **¿Recorrido compartido o uno por jugador?** El plan dice compartido.
+1. **Barra de carga:** se ve, sin marcas de distancia.
+2. **Abajo:** lava (la estética se puede cambiar después).
+3. **Carga:** sube hasta el máximo y se queda ahí. Ir a fondo tiene el costo del trastabilleo.
+4. **Recorrido:** compartido entre todos los jugadores del servidor.
+5. **Caminar y control en el aire:** sí, con velocidad reducida en la torre y control limitado en el aire.
