@@ -15,7 +15,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local JumpPhysics = require(ReplicatedStorage.Shared.JumpPhysics)
-local CrouchAnimator = require(script.Parent.CrouchAnimator)
+local PoseAnimator = require(script.Parent.PoseAnimator)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local ACTION_NAME = "ChargeJump"
@@ -42,9 +42,11 @@ local lastSetHorizontal = Vector3.zero
 local collided = false
 local stumbleDirection = Vector3.zero
 local stumbleStart = 0
-local chargeRemote: RemoteEvent? = nil
+local poseRemote: RemoteEvent? = nil
 local landedRemote: RemoteEvent? = nil
-local chargingFlag = false
+type Pose = "idle" | "charging" | "airborne"
+local currentPose: Pose = "idle"
+local fallingSince: number? = nil
 
 local function flatten(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
@@ -55,22 +57,25 @@ local function isGrounded(hum: Humanoid): boolean
 end
 
 -- Avisa al servidor (y al animador) si estamos cargando, para que todos vean el agachado
-local function setCharging(value: boolean)
-	if value == chargingFlag then
+-- Avisa al animador y al servidor la pose actual, para que todos vean el agachado y el molinete
+local function setPose(pose: Pose)
+	if pose == currentPose then
 		return
 	end
-	chargingFlag = value
-	if not value then
-		CrouchAnimator.setLocalCharge(0)
+	currentPose = pose
+	if pose ~= "charging" then
+		PoseAnimator.setLocalCharge(0)
 	end
-	if chargeRemote then
-		chargeRemote:FireServer(value)
+	PoseAnimator.setLocalAirborne(pose == "airborne")
+	if poseRemote then
+		poseRemote:FireServer(pose)
 	end
 end
 
 local function enterIdle()
 	state = "Idle"
-	setCharging(false)
+	fallingSince = nil
+	setPose("idle")
 	local hum = humanoid
 	if hum then
 		hum.WalkSpeed = Config.WalkSpeed
@@ -90,7 +95,7 @@ local function startCharge()
 		return
 	end
 	state = "Charging"
-	setCharging(true)
+	setPose("charging")
 	chargeStart = os.clock()
 	hum.WalkSpeed = 0
 	hum.AutoRotate = false
@@ -118,7 +123,7 @@ local function releaseCharge()
 	collided = false
 
 	state = "Airborne"
-	setCharging(false)
+	setPose("airborne")
 	hum.WalkSpeed = 0
 	hum.AutoRotate = false
 	hrp.AssemblyLinearVelocity = velocity
@@ -161,12 +166,14 @@ local function onLanded(hum: Humanoid, hrp: BasePart)
 		stumbleDirection = direction.Unit
 		stumbleStart = os.clock()
 		state = "Stumbling"
+		setPose("idle")
 	else
 		local velocity = hrp.AssemblyLinearVelocity
 		hrp.AssemblyLinearVelocity = Vector3.new(0, velocity.Y, 0)
 		hum.WalkSpeed = Config.WalkSpeed
 		hum.AutoRotate = true
 		state = "Idle"
+		setPose("idle")
 		reportLanding(hrp)
 	end
 end
@@ -177,13 +184,24 @@ local function onHeartbeat(dt: number)
 		return
 	end
 
-	if state == "Charging" then
+	if state == "Idle" then
+		-- Si se cae caminando (sin haber saltado), también agita los brazos
+		if isGrounded(hum) then
+			fallingSince = nil
+			setPose("idle")
+		else
+			fallingSince = fallingSince or os.clock()
+			if os.clock() - (fallingSince :: number) > Config.WindmillFallDelay then
+				setPose("airborne")
+			end
+		end
+	elseif state == "Charging" then
 		if not isGrounded(hum) then
 			enterIdle()
 			return
 		end
 		local charge = math.clamp((os.clock() - chargeStart) / Config.ChargeTime, 0, 1)
-		CrouchAnimator.setLocalCharge(charge)
+		PoseAnimator.setLocalCharge(charge)
 
 		-- A/D (o el joystick hacia los costados) giran al personaje en el lugar para afinar la puntería
 		local camera = workspace.CurrentCamera
@@ -288,7 +306,7 @@ local function styleTouchButton()
 end
 
 function JumpController.start()
-	chargeRemote = Remotes.get("ChargeState")
+	poseRemote = Remotes.get("PoseState")
 	landedRemote = Remotes.get("Landed")
 	ContextActionService:BindActionAtPriority(
 		ACTION_NAME,

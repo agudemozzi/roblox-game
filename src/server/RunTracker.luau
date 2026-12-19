@@ -1,26 +1,34 @@
 --!strict
 -- Lleva el puntaje de cada jugador y valida en el servidor los aterrizajes que informa el cliente.
+--
+-- Puntos: si un salto avanza n torres, suma n² (1, 4, 9, 16, 25). Arriesgar se paga.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local CourseService = require(script.Parent.CourseService)
 
 type RunState = {
-	current: number, -- torre más lejana alcanzada en esta partida
-	best: number, -- récord de la sesión
+	current: number, -- torre donde está (la más lejana alcanzada en esta partida)
+	points: number, -- puntos de esta partida
+	best: number, -- récord de puntos de la sesión
 	newBest: boolean, -- ¿esta partida ya superó el récord?
 }
 
 local RunTracker = {}
+
+local VALIDATION_INTERVAL = 0.1
+local VALIDATION_TIMEOUT = 1.5 -- la posición del cliente le llega al servidor con retraso: esperamos a verla
 
 local states: { [Player]: RunState } = {}
 
 local landedRemote = Remotes.get("Landed")
 local runUpdateRemote = Remotes.get("RunUpdate")
 local runEndedRemote = Remotes.get("RunEnded")
+local announceRemote = Remotes.get("Announce")
 
 local function syncCourse()
 	local indices = {}
@@ -30,38 +38,81 @@ local function syncCourse()
 	CourseService.sync(indices)
 end
 
+local function sendUpdate(player: Player, state: RunState, advanced: number, gained: number)
+	runUpdateRemote:FireClient(player, {
+		score = state.points,
+		tower = state.current,
+		best = state.best,
+		advanced = advanced,
+		gained = gained,
+	})
+end
+
+-- Devuelve nil si el personaje está sobre la tapa de la torre, o el motivo por el que no
+local function checkPosition(player: Player, index: number): string?
+	local tower = CourseService.getTower(index)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not tower then
+		return "la torre no existe"
+	end
+	if not root or not root:IsA("BasePart") or not humanoid or humanoid.Health <= 0 then
+		return "sin personaje vivo"
+	end
+	local offset = root.Position - tower.center
+	local margin = tower.side / 2 + 1
+	if math.abs(offset.X) > margin or math.abs(offset.Z) > margin then
+		return string.format("fuera de la tapa (dx=%.1f dz=%.1f)", offset.X, offset.Z)
+	end
+	if offset.Y < -1 or offset.Y > 6 then
+		return string.format("altura incorrecta (dy=%.1f)", offset.Y)
+	end
+	return nil
+end
+
+local function accept(player: Player, state: RunState, index: number)
+	local advanced = index - state.current
+	local gained = advanced * advanced
+	state.current = index
+	state.points += gained
+	if state.points > state.best then
+		state.best = state.points
+		state.newBest = true
+	end
+	sendUpdate(player, state, advanced, gained)
+	if advanced >= Config.AnnounceMinTowers then
+		announceRemote:FireAllClients({ name = player.DisplayName, advanced = advanced, gained = gained })
+	end
+	syncCourse()
+end
+
 local function onLanded(player: Player, index: unknown)
 	local state = states[player]
 	if not state or typeof(index) ~= "number" or index % 1 ~= 0 then
 		return
 	end
-	-- Solo cuenta avanzar, y hasta 2 torres de una (saltarse una está permitido)
-	if index <= state.current or index > state.current + 2 then
+	if index <= state.current or index > state.current + Config.MaxSkip then
 		return
 	end
 
-	local tower = CourseService.getTower(index)
-	local character = player.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if not tower or not root or not root:IsA("BasePart") or not humanoid or humanoid.Health <= 0 then
-		return
-	end
-
-	-- El jugador tiene que estar realmente arriba de la tapa de esa torre (con 1 stud de margen)
-	local offset = root.Position - tower.center
-	local margin = tower.side / 2 + 1
-	if math.abs(offset.X) > margin or math.abs(offset.Z) > margin or offset.Y < -1 or offset.Y > 6 then
-		return
-	end
-
-	state.current = index
-	if index > state.best then
-		state.best = index
-		state.newBest = true
-	end
-	runUpdateRemote:FireClient(player, { score = state.current, best = state.best })
-	syncCourse()
+	-- Revisamos varias veces: el servidor ve la posición del jugador con unas décimas de retraso
+	task.spawn(function()
+		local deadline = os.clock() + VALIDATION_TIMEOUT
+		local reason: string? = nil
+		while os.clock() < deadline do
+			if states[player] ~= state or index <= state.current then
+				return -- murió, se fue o ya se contó un aterrizaje más lejano
+			end
+			reason = checkPosition(player, index)
+			if not reason then
+				accept(player, state, index)
+				return
+			end
+			task.wait(VALIDATION_INTERVAL)
+		end
+		warn(`[Run] aterrizaje en la torre {index} de {player.Name} rechazado: {reason}`)
+	end)
 end
 
 local function onDied(player: Player)
@@ -70,13 +121,27 @@ local function onDied(player: Player)
 		return
 	end
 	runEndedRemote:FireClient(player, {
-		score = state.current,
+		score = state.points,
+		tower = state.current,
 		best = state.best,
-		isNewBest = state.newBest and state.current > 0,
+		isNewBest = state.newBest and state.points > 0,
 	})
 	state.current = 0
+	state.points = 0
 	state.newBest = false
 	syncCourse()
+end
+
+-- Solo en Studio: atributo numérico "DebugStartTower" en Workspace para arrancar desde esa torre
+local function debugStartTower(): number
+	if not RunService:IsStudio() then
+		return 0
+	end
+	local value = workspace:GetAttribute("DebugStartTower")
+	if typeof(value) == "number" and value > 0 then
+		return math.floor(value)
+	end
+	return 0
 end
 
 local function onCharacterAdded(player: Player, character: Model)
@@ -84,11 +149,26 @@ local function onCharacterAdded(player: Player, character: Model)
 	humanoid.Died:Connect(function()
 		onDied(player)
 	end)
+
+	local startTower = debugStartTower()
+	local state = states[player]
+	if state and startTower > 0 then
+		state.current = startTower
+		syncCourse()
+		local tower = CourseService.getTower(startTower)
+		task.delay(0.5, function()
+			if tower and character.Parent then
+				character:PivotTo(CFrame.new(tower.center + Vector3.new(0, 4, 0)))
+				print(`[Run] debug: {player.Name} arranca en la torre {startTower}`)
+			end
+		end)
+	end
+
 	-- Estado inicial para la interfaz (el cliente puede tardar unos instantes en escuchar)
 	task.delay(1, function()
-		local state = states[player]
-		if state and player.Parent then
-			runUpdateRemote:FireClient(player, { score = state.current, best = state.best })
+		local current = states[player]
+		if current and player.Parent then
+			sendUpdate(player, current, 0, 0)
 		end
 	end)
 end
@@ -97,7 +177,7 @@ function RunTracker.start()
 	landedRemote.OnServerEvent:Connect(onLanded)
 
 	local function onPlayerAdded(player: Player)
-		states[player] = { current = 0, best = 0, newBest = false }
+		states[player] = { current = 0, points = 0, best = 0, newBest = false }
 		player.CharacterAdded:Connect(function(character)
 			onCharacterAdded(player, character)
 		end)

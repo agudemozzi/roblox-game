@@ -21,7 +21,7 @@ Convención de nombres de Rojo:
 
 ## El juego
 
-Saltás entre torres cargando el salto: cuanto más tiempo mantenés apretado, más lejos llegás, pero no ves dónde vas a caer. Si errás, caés a la lava y volvés a empezar. El plan completo está en [`docs/PLAN.md`](docs/PLAN.md).
+Saltás entre torres cargando el salto: cuanto más tiempo mantenés apretado, más lejos llegás, pero no ves dónde vas a caer. Si errás, caés entre las nubes y volvés a empezar. El plan completo está en [`docs/PLAN.md`](docs/PLAN.md).
 
 | | PC | Celular |
 |---|---|---|

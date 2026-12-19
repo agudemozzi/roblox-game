@@ -1,12 +1,14 @@
 --!strict
 -- Punto de entrada del cliente (corre en la computadora o el celular de cada jugador).
 
-local CrouchAnimator = require(script.Parent.CrouchAnimator)
+local PoseAnimator = require(script.Parent.PoseAnimator)
+local EnvironmentController = require(script.Parent.EnvironmentController)
 local HudController = require(script.Parent.HudController)
 local JumpController = require(script.Parent.JumpController)
 
-CrouchAnimator.start()
+PoseAnimator.start()
 HudController.start()
+EnvironmentController.start()
 JumpController.start()
 
 print("[Client] Listo")

@@ -46,20 +46,22 @@ for _, player in Players:GetPlayers() do
 	onPlayerAdded(player)
 end
 
--- El cliente avisa cuando empieza o termina de cargar un salto. Lo guardamos como atributo del
--- personaje para que todos los clientes puedan dibujar el agachado de los demás jugadores.
-local chargeStateRemote = Remotes.get("ChargeState")
-chargeStateRemote.OnServerEvent:Connect(function(player: Player, isCharging: unknown)
-	if typeof(isCharging) ~= "boolean" then
+-- El cliente avisa su pose (cargando, en el aire o quieto). La guardamos como atributo del
+-- personaje para que todos los clientes puedan animar a los demás jugadores.
+local VALID_POSES = { idle = true, charging = true, airborne = true }
+local poseRemote = Remotes.get("PoseState")
+poseRemote.OnServerEvent:Connect(function(player: Player, pose: unknown)
+	if typeof(pose) ~= "string" or not VALID_POSES[pose] then
 		return
 	end
 	local character = player.Character
 	if character then
-		character:SetAttribute("ChargeStartedAt", if isCharging then workspace:GetServerTimeNow() else nil)
+		character:SetAttribute("Pose", pose)
+		character:SetAttribute("PoseStartedAt", workspace:GetServerTimeNow())
 	end
 end)
 
--- Si alguien cae a la lava, pierde: se lo "mata" y reaparece en la torre 0.
+-- Si alguien cae dentro de las nubes, pierde: se lo "mata" y reaparece en la torre 0.
 -- La altura se revisa en el servidor, no se confía en el cliente.
 task.spawn(function()
 	while true do
@@ -69,7 +71,7 @@ task.spawn(function()
 			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 			local root = character and character:FindFirstChild("HumanoidRootPart")
 			if humanoid and root and root:IsA("BasePart") and humanoid.Health > 0 then
-				if root.Position.Y < Config.LavaKillY then
+				if root.Position.Y < Config.CloudKillY then
 					humanoid.Health = 0
 				end
 			end

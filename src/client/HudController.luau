@@ -1,24 +1,39 @@
 --!strict
--- Interfaz: puntaje, récord de la sesión, cartel al perder y resaltado de la torre siguiente.
+-- Interfaz: puntos, torre y récord, cartel de bonus por saltos múltiples, cartel al perder y
+-- avisos en el chat cuando alguien hace un salto grande.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
+local TextChatService = game:GetService("TextChatService")
+local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local HudController = {}
 
-local FONT = Enum.Font.GothamBold
+local FONT = Enum.Font.GothamBlack
+local BONUS_SOUND = "rbxasset://sounds/electronicpingshort.wav"
+
+-- Nombre y color del cartel según cuántas torres avanzó en un salto
+local BONUS_LEVELS: { [number]: { name: string, color: Color3 } } = {
+	[2] = { name = "¡DOBLE!", color = Color3.fromRGB(90, 220, 255) },
+	[3] = { name = "¡TRIPLE!", color = Color3.fromRGB(120, 255, 120) },
+	[4] = { name = "¡CUÁDRUPLE!", color = Color3.fromRGB(255, 200, 60) },
+	[5] = { name = "¡QUÍNTUPLE!", color = Color3.fromRGB(255, 90, 200) },
+}
 
 local scoreLabel: TextLabel
-local bestLabel: TextLabel
+local scoreScale: UIScale
+local infoLabel: TextLabel
+local bonusLabel: TextLabel
+local bonusScale: UIScale
 local resultFrame: Frame
 local resultTitle: TextLabel
 local resultSubtitle: TextLabel
-local highlight: Highlight
-local targetIndex = 0
 local resultToken = 0
+local bonusToken = 0
 
 local function makeLabel(name: string, parent: Instance): TextLabel
 	local label = Instance.new("TextLabel")
@@ -43,13 +58,25 @@ local function buildGui()
 	scoreLabel.Position = UDim2.fromScale(0.5, 0.02)
 	scoreLabel.Size = UDim2.fromScale(0.2, 0.09)
 	scoreLabel.Text = "0"
+	scoreScale = Instance.new("UIScale")
+	scoreScale.Parent = scoreLabel
 
-	bestLabel = makeLabel("Best", gui)
-	bestLabel.AnchorPoint = Vector2.new(0.5, 0)
-	bestLabel.Position = UDim2.fromScale(0.5, 0.11)
-	bestLabel.Size = UDim2.fromScale(0.2, 0.04)
-	bestLabel.TextTransparency = 0.2
-	bestLabel.Text = "Récord: 0"
+	infoLabel = makeLabel("Info", gui)
+	infoLabel.AnchorPoint = Vector2.new(0.5, 0)
+	infoLabel.Position = UDim2.fromScale(0.5, 0.11)
+	infoLabel.Size = UDim2.fromScale(0.3, 0.04)
+	infoLabel.TextTransparency = 0.2
+	infoLabel.Font = Enum.Font.GothamBold
+	infoLabel.Text = "Torre 0 · Récord 0"
+
+	bonusLabel = makeLabel("Bonus", gui)
+	bonusLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+	bonusLabel.Position = UDim2.fromScale(0.5, 0.3)
+	bonusLabel.Size = UDim2.fromScale(0.6, 0.14)
+	bonusLabel.TextStrokeTransparency = 0
+	bonusLabel.Visible = false
+	bonusScale = Instance.new("UIScale")
+	bonusScale.Parent = bonusLabel
 
 	resultFrame = Instance.new("Frame")
 	resultFrame.Name = "Result"
@@ -78,47 +105,73 @@ local function buildGui()
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 end
 
-local function buildHighlight()
-	highlight = Instance.new("Highlight")
-	highlight.Name = "NextTower"
-	highlight.FillColor = Color3.fromRGB(255, 235, 90)
-	highlight.FillTransparency = 0.55
-	highlight.OutlineColor = Color3.new(1, 1, 1)
-	highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-end
-
--- Resalta la tapa de la torre `index` (solo en la pantalla de este jugador)
-local function highlightTower(index: number)
-	targetIndex = index
-	task.spawn(function()
-		local course = workspace:WaitForChild("Course", 5)
-		if not course then
-			return
-		end
-		local cap = course:WaitForChild(`Tower{index}`, 5)
-		if cap and targetIndex == index then
-			highlight.Adornee = cap
-			highlight.Parent = workspace
-		end
-	end)
-end
-
-local function setScore(score: number, best: number)
-	scoreLabel.Text = tostring(score)
-	bestLabel.Text = `Récord: {best}`
-	highlightTower(score + 1)
-end
-
 local function readNumber(data: { [any]: any }, key: string): number
 	local value = data[key]
 	return if typeof(value) == "number" then value else 0
 end
 
-local function showResult(score: number, isNewBest: boolean)
+local function setScore(score: number, tower: number, best: number)
+	scoreLabel.Text = tostring(score)
+	infoLabel.Text = `Torre {tower} · Récord {best}`
+end
+
+local function popScore()
+	scoreScale.Scale = 1.35
+	TweenService:Create(scoreScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+		:Play()
+end
+
+local function playBonusSound(advanced: number)
+	local sound = Instance.new("Sound")
+	sound.SoundId = BONUS_SOUND
+	sound.Volume = 0.6
+	sound.PlaybackSpeed = 0.8 + 0.15 * advanced
+	sound.Parent = SoundService
+	sound:Play()
+	sound.Ended:Once(function()
+		sound:Destroy()
+	end)
+end
+
+local function showBonus(advanced: number, gained: number)
+	local level = BONUS_LEVELS[math.min(advanced, 5)]
+	if not level then
+		return
+	end
+	bonusToken += 1
+	local token = bonusToken
+
+	bonusLabel.Text = `{level.name} +{gained}`
+	bonusLabel.TextColor3 = level.color
+	bonusLabel.TextTransparency = 0
+	bonusLabel.TextStrokeTransparency = 0
+	bonusLabel.Rotation = math.random(-6, 6)
+	bonusLabel.Visible = true
+	bonusScale.Scale = 0.3
+	TweenService:Create(bonusScale, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+		:Play()
+	playBonusSound(advanced)
+
+	task.delay(1.2, function()
+		if token ~= bonusToken then
+			return
+		end
+		local fade = TweenInfo.new(0.35)
+		TweenService:Create(bonusLabel, fade, { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+		task.delay(0.35, function()
+			if token == bonusToken then
+				bonusLabel.Visible = false
+			end
+		end)
+	end)
+end
+
+local function showResult(score: number, tower: number, isNewBest: boolean)
 	resultToken += 1
 	local token = resultToken
-	resultTitle.Text = if score == 1 then "Perdiste: 1 torre" else `Perdiste: {score} torres`
-	resultSubtitle.Text = if isNewBest then "¡Nuevo récord!" else ""
+	local points = if score == 1 then "1 punto" else `{score} puntos`
+	resultTitle.Text = `Perdiste: {points}`
+	resultSubtitle.Text = if isNewBest then `¡Nuevo récord! (torre {tower})` else `Llegaste a la torre {tower}`
 	resultFrame.Visible = true
 	task.delay(math.max(Config.RespawnTime - 0.1, 0.5), function()
 		if token == resultToken then
@@ -127,22 +180,44 @@ local function showResult(score: number, isNewBest: boolean)
 	end)
 end
 
+local function announce(name: string, advanced: number, gained: number)
+	local level = BONUS_LEVELS[math.min(advanced, 5)]
+	local label = if level then level.name else `{advanced} torres`
+	local channels = TextChatService:FindFirstChild("TextChannels")
+	local general = channels and channels:FindFirstChild("RBXGeneral")
+	if general and general:IsA("TextChannel") then
+		general:DisplaySystemMessage(`{name} hizo un {label} +{gained}`)
+	end
+end
+
 function HudController.start()
 	buildGui()
-	buildHighlight()
-	highlightTower(1)
 
 	Remotes.get("RunUpdate").OnClientEvent:Connect(function(data: unknown)
-		if typeof(data) == "table" then
-			setScore(readNumber(data, "score"), readNumber(data, "best"))
+		if typeof(data) ~= "table" then
+			return
+		end
+		setScore(readNumber(data, "score"), readNumber(data, "tower"), readNumber(data, "best"))
+		local advanced = readNumber(data, "advanced")
+		if advanced >= 1 then
+			popScore()
+		end
+		if advanced >= 2 then
+			showBonus(advanced, readNumber(data, "gained"))
 		end
 	end)
 
 	Remotes.get("RunEnded").OnClientEvent:Connect(function(data: unknown)
-		if typeof(data) == "table" then
-			local score = readNumber(data, "score")
-			showResult(score, data.isNewBest == true)
-			setScore(0, readNumber(data, "best"))
+		if typeof(data) ~= "table" then
+			return
+		end
+		showResult(readNumber(data, "score"), readNumber(data, "tower"), data.isNewBest == true)
+		setScore(0, 0, readNumber(data, "best"))
+	end)
+
+	Remotes.get("Announce").OnClientEvent:Connect(function(data: unknown)
+		if typeof(data) == "table" and typeof(data.name) == "string" then
+			announce(data.name, readNumber(data, "advanced"), readNumber(data, "gained"))
 		end
 	end)
 end

@@ -1,12 +1,15 @@
 --!strict
--- Agachado procedural: cuanto más carga el salto, más se agacha el personaje.
+-- Poses procedurales del personaje:
+--   * agachado: cuanto más carga el salto, más se agacha (y tira los brazos atrás)
+--   * estirón: al soltar, el cuerpo se estira de golpe
+--   * molinete: en el aire gira los brazos en círculos y agita las piernas, como quien cae
 --
 -- Funciona con avatares R15 modificando el Transform de las articulaciones (sin assets de animación).
 -- Las articulaciones pueden ser Motor6D (rig clásico) o AnimationConstraint (rig con la
 -- "Avatar Joint Upgrade" de Roblox, que hoy es el default). Ambas tienen Transform.
 -- Esos cambios no se replican, así que cada cliente anima a todos los personajes:
---   * el propio, con la carga local (setLocalCharge)
---   * los demás, con el atributo "ChargeStartedAt" que fija el servidor
+--   * el propio, con el estado local (setLocalCharge / setLocalAirborne)
+--   * los demás, con los atributos "Pose" y "PoseStartedAt" que fija el servidor
 -- Si el avatar no es R15, simplemente no se agacha.
 
 local Players = game:GetService("Players")
@@ -30,14 +33,17 @@ type Rig = {
 	lowerLength: number,
 }
 
-local CrouchAnimator = {}
+local PoseAnimator = {}
 
 local localPlayer = Players.LocalPlayer
 local localCharge = 0
+local localAirborne = false
 
 local rigs: { [Model]: Rig } = setmetatable({}, { __mode = "k" }) :: any
 local retryAt: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local displayed: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
+local windWeight: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
+local windPhase: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local posed: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
 local function findMotor(character: Model, name: string): Joint?
@@ -136,7 +142,7 @@ local function getRig(character: Model, now: number): Rig?
 		rigs[character] = rig
 		print(
 			string.format(
-				"[Crouch] avatar R15 listo para %s (muslo %.2f, pantorrilla %.2f)",
+				"[Pose] avatar R15 listo para %s (muslo %.2f, pantorrilla %.2f)",
 				character.Name,
 				rig.upperLength,
 				rig.lowerLength
@@ -153,10 +159,7 @@ local function getRig(character: Model, now: number): Rig?
 				end
 			end
 			warn(
-				`[Crouch] no se puede agachar a {character.Name}: RigType={rigType}, faltan [{table.concat(
-					missing,
-					", "
-				)}]. Hace falta R15 (Game Settings > Avatar > R15, y Guardar).`
+				`[Pose] no se puede agachar a {character.Name}: RigType={rigType}, faltan [{table.concat(missing, ", ")}]. Hace falta R15 (Game Settings > Avatar > R15, y Guardar).`
 			)
 		end
 		retryAt[character] = now + 2
@@ -206,7 +209,12 @@ local function resetPose(rig: Rig)
 	end
 end
 
-local function applyPose(rig: Rig, amount: number, now: number)
+-- Mezcla "nada" con `target` según el peso w (0 a 1), sin saltos al dar la vuelta completa
+local function blend(target: CFrame, w: number): CFrame
+	return CFrame.new():Lerp(target, w)
+end
+
+local function applyPose(rig: Rig, amount: number, wind: number, phase: number, now: number)
 	-- Proporcional al largo de la pierna: así funciona igual con avatares de piernas cortas o largas
 	local drop = Config.CrouchDepthRatio * (rig.upperLength + rig.lowerLength) * amount
 	local shake = 0
@@ -220,21 +228,27 @@ local function applyPose(rig: Rig, amount: number, now: number)
 	if rig.waist then
 		setTransform(rig.waist, CFrame.Angles(-sign * Config.CrouchTorsoLean * amount, 0, 0))
 	end
-	for _, motor in rig.hips do
-		setTransform(motor, CFrame.Angles(sign * a, 0, 0))
+	for i, motor in rig.hips do
+		-- En el aire las piernas se agitan alternadas
+		local flail = 0.35 * math.sin(phase * 0.7 + (i - 1) * math.pi)
+		setTransform(motor, CFrame.Angles(sign * a, 0, 0) * blend(CFrame.Angles(sign * flail, 0, 0), wind))
 	end
-	for _, motor in rig.knees do
-		setTransform(motor, CFrame.Angles(-sign * (a + b), 0, 0))
+	for i, motor in rig.knees do
+		local bend = 0.5 + 0.25 * math.sin(phase * 0.7 + (i - 1) * math.pi)
+		setTransform(motor, CFrame.Angles(-sign * (a + b), 0, 0) * blend(CFrame.Angles(-sign * bend, 0, 0), wind))
 	end
 	for _, motor in rig.ankles do
 		setTransform(motor, CFrame.Angles(sign * b, 0, 0))
 	end
-	-- Brazos hacia atrás con los codos doblados, como tomando impulso
-	for _, motor in rig.shoulders do
-		setTransform(motor, CFrame.Angles(-sign * math.rad(Config.CrouchArmSwing) * amount, 0, 0))
+	-- Agachado: brazos hacia atrás con los codos doblados. En el aire: molinete (brazos opuestos)
+	for i, motor in rig.shoulders do
+		local crouchArm = CFrame.Angles(-sign * math.rad(Config.CrouchArmSwing) * amount, 0, 0)
+		local windArm = CFrame.Angles(sign * (phase + (i - 1) * math.pi), 0, 0)
+		setTransform(motor, crouchArm * blend(windArm, wind))
 	end
 	for _, motor in rig.elbows do
-		setTransform(motor, CFrame.Angles(sign * math.rad(Config.CrouchElbowBend) * amount, 0, 0))
+		local crouchElbow = CFrame.Angles(sign * math.rad(Config.CrouchElbowBend) * amount, 0, 0)
+		setTransform(motor, crouchElbow * blend(CFrame.Angles(sign * 0.4, 0, 0), wind))
 	end
 end
 
@@ -242,11 +256,18 @@ local function targetCharge(player: Player, character: Model): number
 	if player == localPlayer then
 		return localCharge
 	end
-	local startedAt = character:GetAttribute("ChargeStartedAt")
-	if typeof(startedAt) == "number" then
+	local startedAt = character:GetAttribute("PoseStartedAt")
+	if character:GetAttribute("Pose") == "charging" and typeof(startedAt) == "number" then
 		return math.clamp((workspace:GetServerTimeNow() - startedAt) / Config.ChargeTime, 0, 1)
 	end
 	return 0
+end
+
+local function isAirborne(player: Player, character: Model): boolean
+	if player == localPlayer then
+		return localAirborne
+	end
+	return character:GetAttribute("Pose") == "airborne"
 end
 
 local function onStep(dt: number)
@@ -267,10 +288,29 @@ local function onStep(dt: number)
 		end
 		displayed[character] = current
 
-		if current > 0.001 then
+		-- Molinete: entra y sale suave; gira más rápido cuanto más rápido cae
+		local wind = windWeight[character] or 0
+		if isAirborne(player, character) then
+			wind = math.min(1, wind + dt / Config.WindmillBlendIn)
+		else
+			wind = math.max(0, wind - dt / Config.WindmillBlendOut)
+		end
+		windWeight[character] = wind
+		local phase = windPhase[character] or 0
+		if wind > 0 then
+			local root = character:FindFirstChild("HumanoidRootPart")
+			local fallSpeed = if root and root:IsA("BasePart") then -root.AssemblyLinearVelocity.Y else 0
+			local speed = Config.WindmillBaseSpeed + Config.WindmillFallBoost * math.clamp(fallSpeed / 60, 0, 1)
+			phase = (phase + speed * dt) % (math.pi * 2)
+		else
+			phase = 0
+		end
+		windPhase[character] = phase
+
+		if current > 0.001 or wind > 0.001 then
 			local rig = getRig(character, now)
 			if rig then
-				applyPose(rig, current, now)
+				applyPose(rig, current, wind, phase, now)
 				posed[character] = true
 			end
 		elseif posed[character] then
@@ -284,14 +324,19 @@ local function onStep(dt: number)
 end
 
 -- Carga del jugador local (0 a 1). Pasar 0 cuando no está cargando.
-function CrouchAnimator.setLocalCharge(charge: number)
+function PoseAnimator.setLocalCharge(charge: number)
 	localCharge = math.clamp(charge, 0, 1)
 end
 
-function CrouchAnimator.start()
+-- Si el jugador local está en el aire (salto o caída)
+function PoseAnimator.setLocalAirborne(airborne: boolean)
+	localAirborne = airborne
+end
+
+function PoseAnimator.start()
 	-- El Animator escribe los Transform justo antes de PreSimulation; si los cambiamos acá,
 	-- nuestra pose es la que usa la física y la que se dibuja. (En RenderStepped se pisaba.)
 	RunService.PreSimulation:Connect(onStep)
 end
 
-return CrouchAnimator
+return PoseAnimator

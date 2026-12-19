@@ -17,7 +17,14 @@ local Config = {
 	CrouchTorsoLean = 0.25, -- radianes que se inclina el torso hacia adelante con carga máxima
 	CrouchArmSwing = 60, -- grados que se tiran los brazos hacia atrás con carga máxima
 	CrouchElbowBend = 35, -- grados que se doblan los codos con carga máxima
-	CrouchStretchTime = 0.25, -- segundos que tarda en estirarse al soltar
+	CrouchStretchTime = 0.25,
+
+	-- Molinete de brazos en el aire
+	WindmillBaseSpeed = 8, -- radianes/s al despegar
+	WindmillFallBoost = 10, -- radianes/s extra con la caída a 60 studs/s o más
+	WindmillBlendIn = 0.2, -- segundos para entrar en la pose
+	WindmillBlendOut = 0.15, -- segundos para salir al aterrizar
+	WindmillFallDelay = 0.3, -- segundos cayendo (sin haber saltado) para empezar el molinete -- segundos que tarda en estirarse al soltar
 	CrouchBendSign = 1, -- poner -1 si las piernas se doblan para el lado equivocado
 	ChargeShakeThreshold = 0.98, -- desde esta carga el personaje tiembla
 	ChargeShakeAmplitude = 0.05, -- studs
@@ -38,8 +45,12 @@ local Config = {
 
 	-- Mundo
 	TowerTopY = 30,
-	LavaSurfaceY = 0,
-	LavaKillY = 4, -- si el HumanoidRootPart baja de esta altura, el jugador pierde
+	CloudY = 0, -- altura del mar de nubes
+	CloudKillY = -12, -- si el HumanoidRootPart baja de esta altura (dentro de las nubes), el jugador pierde
+
+	-- Puntos
+	MaxSkip = 5, -- máximo de torres que cuenta un solo salto
+	AnnounceMinTowers = 3, -- desde cuántas torres en un salto se avisa en el chat a todos
 
 	-- Recorrido
 	StartTowerSide = 12,
@@ -51,6 +62,7 @@ local Config = {
 	MinEdgeGap = 4, -- studs mínimos entre los bordes de dos torres seguidas
 	ReachFraction = 0.85, -- cuánto del alcance máximo se usa como distancia máxima entre bordes
 	StumbleSafeFraction = 0.8, -- por encima de esto hace falta carga máxima: la tapa debe ser más grande
+	ClimbPerTower = 0.8, -- cuánto sube por torre la banda de alturas: el recorrido asciende de a poco
 	MaxHeadingDegrees = 60, -- cuánto se puede desviar el recorrido respecto de la dirección inicial
 
 	-- Dificultad: valores en la torre 0 (Easy) y en DifficultyMaxTower (Hard)

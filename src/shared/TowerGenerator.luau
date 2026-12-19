@@ -45,12 +45,14 @@ function TowerGenerator.nextTower(rng: Random, index: number, prev: TowerData): 
 	local heading = math.clamp(prev.heading + rng:NextNumber(-maxTurn, maxTurn), -maxHeading, maxHeading)
 	local dir = direction(heading)
 
-	-- Altura
-	local heightDelta = rng:NextNumber(
-		lerp(Config.HeightMinEasy, Config.HeightMinHard, d),
-		lerp(Config.HeightMaxEasy, Config.HeightMaxHard, d)
-	)
-	local topY = math.clamp(prev.center.Y + heightDelta, Config.MinTowerTop, Config.MaxTowerTop)
+	-- Altura: la banda de alturas sube un poco con cada torre (el recorrido asciende)
+	local climb = index * Config.ClimbPerTower
+	local heightDelta = Config.ClimbPerTower
+		+ rng:NextNumber(
+			lerp(Config.HeightMinEasy, Config.HeightMinHard, d),
+			lerp(Config.HeightMaxEasy, Config.HeightMaxHard, d)
+		)
+	local topY = math.clamp(prev.center.Y + heightDelta, Config.MinTowerTop + climb, Config.MaxTowerTop + climb)
 	heightDelta = topY - prev.center.Y
 	local range = JumpPhysics.maxRange(Config.MaxLaunchSpeed, heightDelta)
 	if not range then
@@ -115,7 +117,8 @@ function TowerGenerator.verify(count: number, seed: number): (boolean, string?)
 		if gap < Config.MinEdgeGap - 0.01 then
 			return false, `torre {i}: demasiado cerca ({gap})`
 		end
-		if tower.center.Y < Config.MinTowerTop - 0.01 or tower.center.Y > Config.MaxTowerTop + 0.01 then
+		local climb = i * Config.ClimbPerTower
+		if tower.center.Y < Config.MinTowerTop + climb - 0.01 or tower.center.Y > Config.MaxTowerTop + climb + 0.01 then
 			return false, `torre {i}: altura fuera de rango ({tower.center.Y})`
 		end
 
