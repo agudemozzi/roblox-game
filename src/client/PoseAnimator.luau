@@ -243,7 +243,8 @@ local function applyPose(rig: Rig, amount: number, wind: number, phase: number, 
 	-- Agachado: brazos hacia atrás con los codos doblados. En el aire: molinete (brazos opuestos)
 	for i, motor in rig.shoulders do
 		local crouchArm = CFrame.Angles(-sign * math.rad(Config.CrouchArmSwing) * amount, 0, 0)
-		local windArm = CFrame.Angles(sign * (phase + (i - 1) * math.pi), 0, 0)
+		local armOffset = (i - 1) * math.rad(Config.WindmillArmOffset)
+		local windArm = CFrame.Angles(sign * Config.WindmillDirection * (phase + armOffset), 0, 0)
 		setTransform(motor, crouchArm * blend(windArm, wind))
 	end
 	for _, motor in rig.elbows do

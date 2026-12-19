@@ -14,7 +14,6 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local HudController = {}
 
 local FONT = Enum.Font.GothamBlack
-local BONUS_SOUND = "rbxasset://sounds/electronicpingshort.wav"
 
 -- Nombre y color del cartel según cuántas torres avanzó en un salto
 local BONUS_LEVELS: { [number]: { name: string, color: Color3 } } = {
@@ -121,11 +120,13 @@ local function popScore()
 		:Play()
 end
 
-local function playBonusSound(advanced: number)
+local function playSound(soundId: string?, volume: number)
+	if not soundId or soundId == "" then
+		return
+	end
 	local sound = Instance.new("Sound")
-	sound.SoundId = BONUS_SOUND
-	sound.Volume = 0.6
-	sound.PlaybackSpeed = 0.8 + 0.15 * advanced
+	sound.SoundId = soundId
+	sound.Volume = volume
 	sound.Parent = SoundService
 	sound:Play()
 	sound.Ended:Once(function()
@@ -150,7 +151,7 @@ local function showBonus(advanced: number, gained: number)
 	bonusScale.Scale = 0.3
 	TweenService:Create(bonusScale, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
 		:Play()
-	playBonusSound(advanced)
+	playSound(Config.BonusSoundIds[math.min(advanced, 5)], 0.7)
 
 	task.delay(1.2, function()
 		if token ~= bonusToken then
@@ -201,6 +202,9 @@ function HudController.start()
 		local advanced = readNumber(data, "advanced")
 		if advanced >= 1 then
 			popScore()
+		end
+		if advanced == 1 then
+			playSound(Config.LandSoundId, 0.35)
 		end
 		if advanced >= 2 then
 			showBonus(advanced, readNumber(data, "gained"))

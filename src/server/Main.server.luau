@@ -61,8 +61,8 @@ poseRemote.OnServerEvent:Connect(function(player: Player, pose: unknown)
 	end
 end)
 
--- Si alguien cae dentro de las nubes, pierde: se lo "mata" y reaparece en la torre 0.
--- La altura se revisa en el servidor, no se confía en el cliente.
+-- Si alguien cae dentro de sus nubes, pierde. Las nubes de cada jugador están CloudDepth
+-- debajo de su torre actual, así que el límite depende de la torre. Se revisa en el servidor.
 task.spawn(function()
 	while true do
 		task.wait(0.1)
@@ -70,8 +70,10 @@ task.spawn(function()
 			local character = player.Character
 			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 			local root = character and character:FindFirstChild("HumanoidRootPart")
-			if humanoid and root and root:IsA("BasePart") and humanoid.Health > 0 then
-				if root.Position.Y < Config.CloudKillY then
+			local tower = CourseService.getTower(RunTracker.getCurrentTower(player))
+			if humanoid and root and root:IsA("BasePart") and tower and humanoid.Health > 0 then
+				local killY = tower.center.Y - Config.CloudDepth - Config.CloudKillMargin
+				if root.Position.Y < killY then
 					humanoid.Health = 0
 				end
 			end

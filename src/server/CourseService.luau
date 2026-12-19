@@ -12,76 +12,12 @@ type TowerData = TowerGenerator.TowerData
 local CourseService = {}
 
 local CAP_HEIGHT = 0.5
-local PILLAR_DEPTH_BELOW_CLOUDS = 40
-local CLOUD_COLOR = Color3.fromRGB(245, 248, 255)
-
-local function cloudPart(shape: Enum.PartType, size: Vector3, position: Vector3, transparency: number): Part
-	local part = Instance.new("Part")
-	part.Shape = shape
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.CastShadow = false
-	part.Material = Enum.Material.SmoothPlastic
-	part.Color = CLOUD_COLOR
-	part.Size = size
-	part.Position = position
-	part.Transparency = transparency
-	return part
-end
-
--- Mar de nubes: capas grandes semitransparentes y "bollos" de nube. Todo sin colisión.
-local function buildClouds(parent: Instance): Model
-	local model = Instance.new("Model")
-	model.Name = "Clouds"
-
-	local layers = {
-		{ offset = 0, transparency = 0.45 },
-		{ offset = -5, transparency = 0.3 },
-		{ offset = -11, transparency = 0.05 },
-	}
-	for _, layer in layers do
-		local part = cloudPart(
-			Enum.PartType.Block,
-			Vector3.new(2048, 1, 2048),
-			Vector3.new(0, Config.CloudY + layer.offset, 0),
-			layer.transparency
-		)
-		part.Name = "Layer"
-		part.Parent = model
-	end
-
-	local puffRng = Random.new(7)
-	for _ = 1, 60 do
-		local angle = puffRng:NextNumber(0, math.pi * 2)
-		local distance = puffRng:NextNumber(30, 700)
-		local center = Vector3.new(
-			math.cos(angle) * distance,
-			Config.CloudY + puffRng:NextNumber(0, 4),
-			math.sin(angle) * distance
-		)
-		for _ = 1, 3 do
-			local size = puffRng:NextNumber(14, 34)
-			local offset =
-				Vector3.new(puffRng:NextNumber(-14, 14), puffRng:NextNumber(-2, 3), puffRng:NextNumber(-14, 14))
-			local puff = cloudPart(Enum.PartType.Ball, Vector3.one * size, center + offset, 0.15)
-			puff.Name = "Puff"
-			puff.Parent = model
-		end
-	end
-
-	model.WorldPivot = CFrame.new()
-	model.Parent = parent
-	return model
-end
-
+local PILLAR_DEPTH_BELOW_CLOUDS = 40 -- el pilar sigue de largo por debajo de las nubes del jugador
 local rng = Random.new()
 local towers: { [number]: TowerData } = {}
 local highestGenerated = 0
 local built: { [number]: { BasePart } } = {}
 local course: Folder? = nil
-local clouds: Model? = nil
 
 local function ensureGenerated(upTo: number)
 	while highestGenerated < upTo do
@@ -93,8 +29,8 @@ end
 
 local function makeTower(parent: Instance, data: TowerData): { BasePart }
 	local topY = data.center.Y
-	-- El pilar baja hasta perderse dentro de las nubes
-	local bottomY = Config.CloudY - PILLAR_DEPTH_BELOW_CLOUDS
+	-- El pilar baja hasta perderse dentro de las nubes (que están CloudDepth debajo de la torre)
+	local bottomY = topY - Config.CloudDepth - PILLAR_DEPTH_BELOW_CLOUDS
 	local pillarHeight = topY - CAP_HEIGHT - bottomY
 
 	local pillar = Instance.new("Part")
@@ -157,8 +93,6 @@ function CourseService.build()
 	folder.Parent = workspace
 	course = folder
 
-	clouds = buildClouds(folder)
-
 	CourseService.sync({})
 
 	-- Autocomprobación en Studio: ninguna torre puede ser imposible
@@ -186,9 +120,7 @@ function CourseService.sync(focusIndices: { number })
 
 	local wanted: { [number]: boolean } = { [0] = true }
 	local highestWanted = 0
-	local leader = 0
 	for _, focus in focusIndices do
-		leader = math.max(leader, focus)
 		for i = math.max(0, focus - Config.TowersBehind), focus + Config.TowersAhead do
 			wanted[i] = true
 			highestWanted = math.max(highestWanted, i)
@@ -214,13 +146,6 @@ function CourseService.sync(focusIndices: { number })
 		if not built[index] then
 			built[index] = makeTower(parent, towers[index])
 		end
-	end
-
-	-- Las nubes acompañan al jugador que más avanzó
-	local cloudModel = clouds
-	local leaderTower = towers[leader]
-	if cloudModel and leaderTower then
-		cloudModel:PivotTo(CFrame.new(leaderTower.center.X, 0, leaderTower.center.Z))
 	end
 end
 

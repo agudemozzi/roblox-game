@@ -153,12 +153,16 @@ local function onCharacterAdded(player: Player, character: Model)
 	local startTower = debugStartTower()
 	local state = states[player]
 	if state and startTower > 0 then
-		state.current = startTower
-		syncCourse()
+		-- Primero se crean las torres y se mueve al jugador; recién después se cambia su torre actual
+		-- (si no, el límite de caída de la torre de destino lo mataría antes de llegar)
+		CourseService.sync({ startTower })
 		local tower = CourseService.getTower(startTower)
 		task.delay(0.5, function()
-			if tower and character.Parent then
+			if tower and character.Parent and states[player] == state then
 				character:PivotTo(CFrame.new(tower.center + Vector3.new(0, 4, 0)))
+				state.current = startTower
+				syncCourse()
+				sendUpdate(player, state, 0, 0)
 				print(`[Run] debug: {player.Name} arranca en la torre {startTower}`)
 			end
 		end)
@@ -171,6 +175,12 @@ local function onCharacterAdded(player: Player, character: Model)
 			sendUpdate(player, current, 0, 0)
 		end
 	end)
+end
+
+-- Torre actual del jugador en esta partida (0 si no tiene)
+function RunTracker.getCurrentTower(player: Player): number
+	local state = states[player]
+	return if state then state.current else 0
 end
 
 function RunTracker.start()

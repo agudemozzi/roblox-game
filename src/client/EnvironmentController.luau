@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local CloudController = require(script.Parent.CloudController)
 
 type Keyframe = {
 	tower: number,
@@ -25,6 +26,8 @@ type Keyframe = {
 	glare: number,
 	stars: number,
 	tint: Color3,
+	cloudColor: Color3,
+	cloudVisibility: number,
 }
 
 local KEYFRAMES: { Keyframe } = {
@@ -42,6 +45,8 @@ local KEYFRAMES: { Keyframe } = {
 		glare = 0,
 		stars = 0,
 		tint = Color3.fromRGB(255, 255, 255),
+		cloudColor = Color3.fromRGB(255, 255, 255),
+		cloudVisibility = 1,
 	},
 	{
 		tower = 25,
@@ -57,6 +62,8 @@ local KEYFRAMES: { Keyframe } = {
 		glare = 0.6,
 		stars = 0,
 		tint = Color3.fromRGB(255, 235, 220),
+		cloudColor = Color3.fromRGB(255, 205, 170),
+		cloudVisibility = 1,
 	},
 	{
 		tower = 50,
@@ -72,6 +79,8 @@ local KEYFRAMES: { Keyframe } = {
 		glare = 0.2,
 		stars = 2000,
 		tint = Color3.fromRGB(230, 225, 255),
+		cloudColor = Color3.fromRGB(190, 165, 225),
+		cloudVisibility = 0.85,
 	},
 	{
 		tower = 75,
@@ -87,6 +96,8 @@ local KEYFRAMES: { Keyframe } = {
 		glare = 0,
 		stars = 4000,
 		tint = Color3.fromRGB(215, 225, 255),
+		cloudColor = Color3.fromRGB(70, 85, 140),
+		cloudVisibility = 0.5,
 	},
 	{
 		tower = 100,
@@ -102,6 +113,8 @@ local KEYFRAMES: { Keyframe } = {
 		glare = 0,
 		stars = 5000,
 		tint = Color3.fromRGB(255, 255, 255),
+		cloudColor = Color3.fromRGB(30, 60, 140),
+		cloudVisibility = 0.12,
 	},
 }
 
@@ -159,6 +172,7 @@ local function apply(tower: number)
 	atmosphere.Glare = lerp(from.glare, to.glare, t)
 	sky.StarCount = math.floor(lerp(from.stars, to.stars, t))
 	colorCorrection.TintColor = from.tint:Lerp(to.tint, t)
+	CloudController.setLook(from.cloudColor:Lerp(to.cloudColor, t), lerp(from.cloudVisibility, to.cloudVisibility, t))
 end
 
 local function showZone(name: string)

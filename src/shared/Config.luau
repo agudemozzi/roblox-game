@@ -24,7 +24,9 @@ local Config = {
 	WindmillFallBoost = 10, -- radianes/s extra con la caída a 60 studs/s o más
 	WindmillBlendIn = 0.2, -- segundos para entrar en la pose
 	WindmillBlendOut = 0.15, -- segundos para salir al aterrizar
-	WindmillFallDelay = 0.3, -- segundos cayendo (sin haber saltado) para empezar el molinete -- segundos que tarda en estirarse al soltar
+	WindmillFallDelay = 0.3, -- segundos cayendo (sin haber saltado) para empezar el molinete
+	WindmillDirection = -1, -- 1 o -1: sentido del giro de los brazos (-1 = hacia adelante)
+	WindmillArmOffset = 0, -- grados de desfase entre brazos (0 = juntos, 180 = alternados) -- segundos que tarda en estirarse al soltar
 	CrouchBendSign = 1, -- poner -1 si las piernas se doblan para el lado equivocado
 	ChargeShakeThreshold = 0.98, -- desde esta carga el personaje tiembla
 	ChargeShakeAmplitude = 0.05, -- studs
@@ -45,8 +47,19 @@ local Config = {
 
 	-- Mundo
 	TowerTopY = 30,
-	CloudY = 0, -- altura del mar de nubes
-	CloudKillY = -12, -- si el HumanoidRootPart baja de esta altura (dentro de las nubes), el jugador pierde
+	CloudDepth = 35, -- las nubes de cada jugador quedan esta cantidad de studs debajo de su torre actual
+	CloudKillMargin = 12, -- perdés si bajás esta cantidad de studs por debajo de tus nubes
+	CloudParticleRate = 0.6, -- partículas por segundo de cada emisor de niebla (bajar si el celular anda lento)
+
+	-- Sonidos: IDs de Roblox ("rbxassetid://123..."). Vacío = sin sonido.
+	-- Los archivos están en assets/sounds: subirlos con Asset Manager > Bulk Import y pegar los IDs.
+	BonusSoundIds = {
+		[2] = "",
+		[3] = "",
+		[4] = "",
+		[5] = "",
+	} :: { [number]: string },
+	LandSoundId = "", -- tic suave al sumar un punto normal
 
 	-- Puntos
 	MaxSkip = 5, -- máximo de torres que cuenta un solo salto

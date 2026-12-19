@@ -76,3 +76,11 @@ selene src     # busca errores comunes
 ```
 rojo build -o game.rbxl
 ```
+
+## Sonidos
+
+Los sonidos del juego están en `assets/sounds` (marimba: `bonus_2` a `bonus_5` para los saltos múltiples y `land` para cada punto normal). Roblox necesita que estén subidos a tu cuenta:
+
+1. En Studio: **Window → Asset Manager → Bulk Import** y elegí los 5 archivos `.ogg`.
+2. Click derecho en cada audio → **Copy Asset ID**.
+3. Pegalos en `src/shared/Config.luau`, en `BonusSoundIds` y `LandSoundId`, con el formato `"rbxassetid://123456789"`.
