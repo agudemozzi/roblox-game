@@ -178,7 +178,11 @@ local function apply(tower: number)
 	atmosphere.Glare = lerp(from.glare, to.glare, t)
 	sky.StarCount = math.floor(lerp(from.stars, to.stars, t))
 	colorCorrection.TintColor = from.tint:Lerp(to.tint, t)
-	CloudController.setLook(from.cloudColor:Lerp(to.cloudColor, t), lerp(from.cloudVisibility, to.cloudVisibility, t))
+	CloudController.setLook(
+		from.cloudColor:Lerp(to.cloudColor, t),
+		lerp(from.cloudVisibility, to.cloudVisibility, t),
+		lerp(from.cloudGlow, to.cloudGlow, t)
+	)
 end
 
 local function showZone(name: string)
