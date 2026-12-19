@@ -79,7 +79,11 @@ local function getRig(character: Model, now: number): Rig?
 	rig = buildRig(character)
 	if rig then
 		rigs[character] = rig
+		print(`[Crouch] avatar R15 listo para {character.Name}`)
 	else
+		if retryAt[character] == nil then
+			warn(`[Crouch] {character.Name} no tiene un avatar R15: no se puede agachar (Game Settings > Avatar > R15)`)
+		end
 		retryAt[character] = now + 2
 	end
 	return rig
@@ -156,7 +160,7 @@ local function targetCharge(player: Player, character: Model): number
 	return 0
 end
 
-local function onRenderStep(dt: number)
+local function onStep(dt: number)
 	local now = os.clock()
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
@@ -196,8 +200,9 @@ function CrouchAnimator.setLocalCharge(charge: number)
 end
 
 function CrouchAnimator.start()
-	-- Después de que el Animator actualice las poses, para que nuestro Transform quede encima
-	RunService:BindToRenderStep("CrouchPose", Enum.RenderPriority.Character.Value + 1, onRenderStep)
+	-- El Animator escribe los Transform justo antes de PreSimulation; si los cambiamos acá,
+	-- nuestra pose es la que usa la física y la que se dibuja. (En RenderStepped se pisaba.)
+	RunService.PreSimulation:Connect(onStep)
 end
 
 return CrouchAnimator
