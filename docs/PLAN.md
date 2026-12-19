@@ -182,7 +182,6 @@ Cada fase es un PR aparte. Antes de abrirlo, correr `stylua src`, `selene src` y
 - Al cargar, el personaje se agacha (escala o animación) y suena un tono que sube.
 - Al aterrizar, un poco de polvo y un sonido. Al caer a la lava, un splash y un sonido.
 - Colores de torres que cambian por zonas cada 25 torres, para que se note el avance.
-- Un botón táctil grande para celular.
 
 **Aceptación:** se puede jugar cómodo en PC y en el emulador de celular de Studio, y cada salto y cada caída "se sienten".
 
@@ -195,7 +194,29 @@ Cada fase es un PR aparte. Antes de abrirlo, correr `stylua src`, `selene src` y
 
 **Aceptación:** las monedas se acumulan entre sesiones, se puede comprar y equipar una estela y la compra queda guardada.
 
-## 8. Instrucciones para quien implemente (Sonnet)
+## 8. Plataformas: primero el celular
+
+Según el informe anual de Roblox de 2024, **cerca del 80% de los usuarios diarios juegan desde el celular, el 17% desde PC y el 3% desde consolas** (Xbox y PlayStation juntas). La guía oficial de Roblox también recomienda diseñar la interfaz primero para el celular. Por eso:
+
+**Celular (la prioridad)**
+- Un **botón de salto propio**, grande (unos 110 px), abajo a la derecha, donde va el pulgar. Se **mantiene apretado** para cargar y se suelta para saltar. Mientras tanto, el otro dedo puede mover la cámara para apuntar.
+- Para caminar queda el joystick de Roblox, a la izquierda. El botón de salto nativo se oculta.
+- La barra de carga va arriba del botón, para que se vea sin que el dedo la tape.
+- La interfaz respeta el área segura (`ScreenGui.ScreenInsets = DeviceSafeInsets`) y escala con la pantalla (`UIScale` o tamaños con `Scale`, no en píxeles fijos).
+- **Rendimiento:** pocas partes (las torres viejas se borran), materiales simples, partículas cortas y `StreamingEnabled` activado. La meta es que vaya a 60 fps en un celular de gama media.
+- Probar siempre con el emulador de dispositivos de Studio (Test → Device), en un teléfono chico y en una tablet.
+
+**Consola y joystick (PlayStation y Xbox)**
+- El mismo esquema que en el celular: stick izquierdo para caminar y para el control en el aire, stick derecho para la cámara (apuntar) y **botón A / Cruz** para cargar el salto (mantener y soltar). Sale casi gratis si usamos `ContextActionService` con `ButtonA`.
+- Nada de botones de UI que solo se puedan tocar con el mouse. La tienda de la Fase 5 tiene que poder usarse con el joystick (`GuiService.SelectedObject`).
+- Textos grandes, porque en consola el juego se mira en una tele a distancia.
+
+**PC**
+- Espacio para cargar, WASD para moverse y el mouse para la cámara.
+
+**Aceptación transversal (desde la Fase 1):** cada fase se prueba en PC, en el emulador de celular y con un joystick (o el emulador de consola de Studio) antes de darla por terminada.
+
+## 9. Instrucciones para quien implemente (Sonnet)
 
 - Usar Luau con `--!strict` y los tipos de cada módulo. Ningún número suelto: todo va en `Config.luau`.
 - Respetar la estructura de la sección 5. Si hace falta un archivo nuevo, ponerlo en la carpeta correspondiente.
@@ -203,10 +224,11 @@ Cada fase es un PR aparte. Antes de abrirlo, correr `stylua src`, `selene src` y
 - Implementar **una fase por PR**. Al terminar, describir en el PR cómo probarla en Studio según los criterios de aceptación. No avanzar a la fase siguiente hasta que Agustín la apruebe.
 - No hay forma de correr Studio desde el entorno de desarrollo. Hay que verificar con `rojo build`, `selene` y `stylua --check`, y dejar logs de debug claros (`[Jump]`, `[Course]`, `[Run]`) para que Agustín pueda reportar qué ve.
 
-## 9. Decisiones tomadas
+## 10. Decisiones tomadas
 
 1. **Barra de carga:** se ve, sin marcas de distancia.
 2. **Abajo:** lava (la estética se puede cambiar después).
 3. **Carga:** sube hasta el máximo y se queda ahí. Ir a fondo tiene el costo del trastabilleo.
 4. **Recorrido:** compartido entre todos los jugadores del servidor.
 5. **Caminar y control en el aire:** sí, con velocidad reducida en la torre y control limitado en el aire.
+6. **Plataformas:** primero el celular, después la PC. La consola se soporta con el mismo esquema de controles.
