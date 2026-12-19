@@ -15,6 +15,8 @@ local Config = {
 	-- Agachado (pista visual de la carga)
 	CrouchDepthRatio = 0.4, -- cuánto baja la cadera con carga máxima, como fracción del largo de la pierna
 	CrouchTorsoLean = 0.25, -- radianes que se inclina el torso hacia adelante con carga máxima
+	CrouchArmSwing = 60, -- grados que se tiran los brazos hacia atrás con carga máxima
+	CrouchElbowBend = 35, -- grados que se doblan los codos con carga máxima
 	CrouchStretchTime = 0.25, -- segundos que tarda en estirarse al soltar
 	CrouchBendSign = 1, -- poner -1 si las piernas se doblan para el lado equivocado
 	ChargeShakeThreshold = 0.98, -- desde esta carga el personaje tiembla

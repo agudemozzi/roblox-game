@@ -24,6 +24,8 @@ type Rig = {
 	hips: { Joint },
 	knees: { Joint },
 	ankles: { Joint },
+	shoulders: { Joint }, -- opcionales: si faltan, el agachado funciona igual sin brazos
+	elbows: { Joint },
 	upperLength: number,
 	lowerLength: number,
 }
@@ -52,6 +54,17 @@ local function setTransform(joint: Joint, cframe: CFrame)
 	anyJoint.Transform = cframe
 end
 
+local function optionalJoints(character: Model, names: { string }): { Joint }
+	local found = {}
+	for _, name in names do
+		local joint = findMotor(character, name)
+		if joint then
+			table.insert(found, joint)
+		end
+	end
+	return found
+end
+
 local function buildRig(character: Model): Rig?
 	local root = findMotor(character, "Root")
 	local leftHip = findMotor(character, "LeftHip")
@@ -74,6 +87,8 @@ local function buildRig(character: Model): Rig?
 		hips = { leftHip, rightHip },
 		knees = { leftKnee, rightKnee },
 		ankles = { leftAnkle, rightAnkle },
+		shoulders = optionalJoints(character, { "LeftShoulder", "RightShoulder" }),
+		elbows = optionalJoints(character, { "LeftElbow", "RightElbow" }),
 		upperLength = upperLeg.Size.Y,
 		lowerLength = lowerLeg.Size.Y,
 	}
@@ -154,6 +169,12 @@ local function resetPose(rig: Rig)
 	for _, motor in rig.ankles do
 		setTransform(motor, CFrame.new())
 	end
+	for _, motor in rig.shoulders do
+		setTransform(motor, CFrame.new())
+	end
+	for _, motor in rig.elbows do
+		setTransform(motor, CFrame.new())
+	end
 end
 
 local function applyPose(rig: Rig, amount: number, now: number)
@@ -178,6 +199,13 @@ local function applyPose(rig: Rig, amount: number, now: number)
 	end
 	for _, motor in rig.ankles do
 		setTransform(motor, CFrame.Angles(sign * b, 0, 0))
+	end
+	-- Brazos hacia atrás con los codos doblados, como tomando impulso
+	for _, motor in rig.shoulders do
+		setTransform(motor, CFrame.Angles(-sign * math.rad(Config.CrouchArmSwing) * amount, 0, 0))
+	end
+	for _, motor in rig.elbows do
+		setTransform(motor, CFrame.Angles(sign * math.rad(Config.CrouchElbowBend) * amount, 0, 0))
 	end
 end
 
