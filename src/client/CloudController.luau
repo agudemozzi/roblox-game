@@ -289,12 +289,21 @@ function CloudController.start()
 
 	local rng = Random.new(7)
 	for _ = 1, CLUSTER_COUNT do
-		local cell = if #templates > 0
-			then makeAssetCluster(rng, templates[rng:NextInteger(1, #templates)])
-			else makeCluster(rng)
-		cell.offset = Vector3.new(rng:NextNumber(-FIELD_HALF, FIELD_HALF), 0, rng:NextNumber(-FIELD_HALF, FIELD_HALF))
-		cell.model.Parent = folder
-		table.insert(cells, cell)
+		local cell: Cell? = nil
+		if #templates > 0 then
+			local template = templates[rng:NextInteger(1, #templates)]
+			local ok, result = pcall(makeAssetCluster, rng, template)
+			if ok then
+				cell = result
+			else
+				warn(`[Clouds] no se pudo usar el modelo {template.Name}: {result}`)
+			end
+		end
+		local finalCell: Cell = cell or makeCluster(rng)
+		finalCell.offset =
+			Vector3.new(rng:NextNumber(-FIELD_HALF, FIELD_HALF), 0, rng:NextNumber(-FIELD_HALF, FIELD_HALF))
+		finalCell.model.Parent = folder
+		table.insert(cells, finalCell)
 	end
 	for _ = 1, FOG_COUNT do
 		local cell = makeFog()
