@@ -10,6 +10,15 @@ local Config = {
 	-- Carga del salto
 	ChargeTime = 1.0, -- segundos manteniendo apretado para llegar a carga máxima
 	ChargeMaxSpeed = 1, -- studs/s: por encima de esto no se puede empezar a cargar
+	ChargeTurnSpeed = 90, -- grados/s: giro en el lugar con A/D (o el joystick) mientras carga
+
+	-- Agachado (pista visual de la carga)
+	CrouchDepth = 1.6, -- studs que baja el cuerpo con carga máxima
+	CrouchTorsoLean = 0.25, -- radianes que se inclina el torso hacia adelante con carga máxima
+	CrouchStretchTime = 0.25, -- segundos que tarda en estirarse al soltar
+	CrouchBendSign = 1, -- poner -1 si las piernas se doblan para el lado equivocado
+	ChargeShakeThreshold = 0.98, -- desde esta carga el personaje tiembla
+	ChargeShakeAmplitude = 0.05, -- studs
 
 	-- Física del salto
 	MinLaunchSpeed = 35,

@@ -5,10 +5,24 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local CourseService = require(script.Parent.CourseService)
 
 Players.RespawnTime = Config.RespawnTime
 CourseService.build()
+
+-- El cliente avisa cuando empieza o termina de cargar un salto. Lo guardamos como atributo del
+-- personaje para que todos los clientes puedan dibujar el agachado de los demás jugadores.
+local chargeStateRemote = Remotes.get("ChargeState")
+chargeStateRemote.OnServerEvent:Connect(function(player: Player, isCharging: unknown)
+	if typeof(isCharging) ~= "boolean" then
+		return
+	end
+	local character = player.Character
+	if character then
+		character:SetAttribute("ChargeStartedAt", if isCharging then workspace:GetServerTimeNow() else nil)
+	end
+end)
 
 -- Si alguien cae a la lava, pierde: se lo "mata" y reaparece en la torre 0.
 -- La altura se revisa en el servidor, no se confía en el cliente.

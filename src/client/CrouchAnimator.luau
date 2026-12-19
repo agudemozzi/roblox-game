@@ -1,0 +1,203 @@
+--!strict
+-- Agachado procedural: cuanto más carga el salto, más se agacha el personaje.
+--
+-- Funciona con avatares R15 modificando el Transform de los Motor6D (sin assets de animación).
+-- Esos cambios no se replican, así que cada cliente anima a todos los personajes:
+--   * el propio, con la carga local (setLocalCharge)
+--   * los demás, con el atributo "ChargeStartedAt" que fija el servidor
+-- Si el avatar no es R15, simplemente no se agacha.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+type Rig = {
+	root: Motor6D,
+	waist: Motor6D?,
+	hips: { Motor6D },
+	knees: { Motor6D },
+	ankles: { Motor6D },
+	upperLength: number,
+	lowerLength: number,
+}
+
+local CrouchAnimator = {}
+
+local localPlayer = Players.LocalPlayer
+local localCharge = 0
+
+local rigs: { [Model]: Rig } = setmetatable({}, { __mode = "k" }) :: any
+local retryAt: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
+local displayed: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
+local posed: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
+local function findMotor(character: Model, name: string): Motor6D?
+	local found = character:FindFirstChild(name, true)
+	if found and found:IsA("Motor6D") then
+		return found
+	end
+	return nil
+end
+
+local function buildRig(character: Model): Rig?
+	local root = findMotor(character, "Root")
+	local leftHip = findMotor(character, "LeftHip")
+	local rightHip = findMotor(character, "RightHip")
+	local leftKnee = findMotor(character, "LeftKnee")
+	local rightKnee = findMotor(character, "RightKnee")
+	local leftAnkle = findMotor(character, "LeftAnkle")
+	local rightAnkle = findMotor(character, "RightAnkle")
+	local upperLeg = character:FindFirstChild("LeftUpperLeg")
+	local lowerLeg = character:FindFirstChild("LeftLowerLeg")
+	if
+		not (root and leftHip and rightHip and leftKnee and rightKnee and leftAnkle and rightAnkle)
+		or not (upperLeg and upperLeg:IsA("BasePart") and lowerLeg and lowerLeg:IsA("BasePart"))
+	then
+		return nil
+	end
+	return {
+		root = root,
+		waist = findMotor(character, "Waist"),
+		hips = { leftHip, rightHip },
+		knees = { leftKnee, rightKnee },
+		ankles = { leftAnkle, rightAnkle },
+		upperLength = upperLeg.Size.Y,
+		lowerLength = lowerLeg.Size.Y,
+	}
+end
+
+local function getRig(character: Model, now: number): Rig?
+	local rig = rigs[character]
+	if rig then
+		return rig
+	end
+	if (retryAt[character] or 0) > now then
+		return nil
+	end
+	rig = buildRig(character)
+	if rig then
+		rigs[character] = rig
+	else
+		retryAt[character] = now + 2
+	end
+	return rig
+end
+
+-- Ángulos de las piernas para bajar la cadera `drop` studs con los pies en el mismo lugar.
+-- a: cuánto se adelanta el muslo; b: cuánto se echa atrás la pantorrilla (ambos desde la vertical).
+local function solveLegs(upper: number, lower: number, drop: number): (number, number)
+	local target = upper + lower - drop
+	local lo, hi = 0, math.rad(80)
+	for _ = 1, 16 do
+		local mid = (lo + hi) / 2
+		local sinB = math.clamp(upper * math.sin(mid) / lower, -1, 1)
+		local height = upper * math.cos(mid) + lower * math.cos(math.asin(sinB))
+		if height > target then
+			lo = mid
+		else
+			hi = mid
+		end
+	end
+	local a = (lo + hi) / 2
+	local b = math.asin(math.clamp(upper * math.sin(a) / lower, -1, 1))
+	return a, b
+end
+
+local function resetPose(rig: Rig)
+	rig.root.Transform = CFrame.new()
+	if rig.waist then
+		rig.waist.Transform = CFrame.new()
+	end
+	for _, motor in rig.hips do
+		motor.Transform = CFrame.new()
+	end
+	for _, motor in rig.knees do
+		motor.Transform = CFrame.new()
+	end
+	for _, motor in rig.ankles do
+		motor.Transform = CFrame.new()
+	end
+end
+
+local function applyPose(rig: Rig, amount: number, now: number)
+	local drop = Config.CrouchDepth * amount
+	local shake = 0
+	if amount >= Config.ChargeShakeThreshold then
+		shake = Config.ChargeShakeAmplitude * math.sin(now * 70)
+	end
+	local a, b = solveLegs(rig.upperLength, rig.lowerLength, drop)
+	local sign = Config.CrouchBendSign
+
+	rig.root.Transform = CFrame.new(0, -(drop + shake), 0)
+	if rig.waist then
+		rig.waist.Transform = CFrame.Angles(-sign * Config.CrouchTorsoLean * amount, 0, 0)
+	end
+	for _, motor in rig.hips do
+		motor.Transform = CFrame.Angles(sign * a, 0, 0)
+	end
+	for _, motor in rig.knees do
+		motor.Transform = CFrame.Angles(-sign * (a + b), 0, 0)
+	end
+	for _, motor in rig.ankles do
+		motor.Transform = CFrame.Angles(sign * b, 0, 0)
+	end
+end
+
+local function targetCharge(player: Player, character: Model): number
+	if player == localPlayer then
+		return localCharge
+	end
+	local startedAt = character:GetAttribute("ChargeStartedAt")
+	if typeof(startedAt) == "number" then
+		return math.clamp((workspace:GetServerTimeNow() - startedAt) / Config.ChargeTime, 0, 1)
+	end
+	return 0
+end
+
+local function onRenderStep(dt: number)
+	local now = os.clock()
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		if not character then
+			continue
+		end
+
+		local target = targetCharge(player, character)
+		local current = displayed[character] or 0
+		if target >= current then
+			current = target
+		else
+			-- Al soltar, el cuerpo se estira de golpe en CrouchStretchTime segundos
+			current = math.max(target, current - dt / Config.CrouchStretchTime)
+		end
+		displayed[character] = current
+
+		if current > 0.001 then
+			local rig = getRig(character, now)
+			if rig then
+				applyPose(rig, current, now)
+				posed[character] = true
+			end
+		elseif posed[character] then
+			posed[character] = nil
+			local rig = rigs[character]
+			if rig then
+				resetPose(rig)
+			end
+		end
+	end
+end
+
+-- Carga del jugador local (0 a 1). Pasar 0 cuando no está cargando.
+function CrouchAnimator.setLocalCharge(charge: number)
+	localCharge = math.clamp(charge, 0, 1)
+end
+
+function CrouchAnimator.start()
+	-- Después de que el Animator actualice las poses, para que nuestro Transform quede encima
+	RunService:BindToRenderStep("CrouchPose", Enum.RenderPriority.Character.Value + 1, onRenderStep)
+end
+
+return CrouchAnimator

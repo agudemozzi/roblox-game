@@ -27,10 +27,10 @@ Saltás entre torres cargando el salto: cuanto más tiempo mantenés apretado, m
 |---|---|---|
 | Caminar | WASD | Joystick de la izquierda |
 | Cargar y saltar | Mantener **Espacio** y soltar | Mantener el botón **SALTAR** y soltar |
-| Apuntar | Mover la cámara (clic derecho + mouse). Mientras cargás el personaje mira hacia donde apunta la cámara. | Arrastrar la pantalla |
+| Apuntar | Caminar hacia donde querés saltar. Mientras cargás, **A/D** giran al personaje en el lugar para afinar. | Caminar con el joystick; mientras cargás, izquierda/derecha giran al personaje. |
 | Corregir en el aire | WASD | Joystick |
 
-Solo se puede cargar quieto y en el piso. Con carga casi máxima, al aterrizar el personaje trastabilla unos studs hacia adelante.
+El personaje se agacha cuanto más cargás y tiembla al llegar al máximo. Solo se puede cargar quieto y en el piso. Con carga casi máxima, al aterrizar el personaje trastabilla unos studs hacia adelante.
 
 ## Primera vez (una sola vez por PC)
 

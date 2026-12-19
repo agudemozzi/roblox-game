@@ -15,7 +15,8 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local JumpPhysics = require(ReplicatedStorage.Shared.JumpPhysics)
-local HudController = require(script.Parent.HudController)
+local CrouchAnimator = require(script.Parent.CrouchAnimator)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local ACTION_NAME = "ChargeJump"
 local LANDING_GRACE = 0.1 -- segundos después de saltar en los que no se detecta aterrizaje
@@ -41,29 +42,34 @@ local lastSetHorizontal = Vector3.zero
 local collided = false
 local stumbleDirection = Vector3.zero
 local stumbleStart = 0
+local chargeRemote: RemoteEvent? = nil
+local chargingFlag = false
 
 local function flatten(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
-end
-
-local function cameraFlatLook(): Vector3
-	local camera = workspace.CurrentCamera
-	if camera then
-		local flat = flatten(camera.CFrame.LookVector)
-		if flat.Magnitude > 1e-3 then
-			return flat.Unit
-		end
-	end
-	return -Vector3.zAxis
 end
 
 local function isGrounded(hum: Humanoid): boolean
 	return hum.FloorMaterial ~= Enum.Material.Air
 end
 
+-- Avisa al servidor (y al animador) si estamos cargando, para que todos vean el agachado
+local function setCharging(value: boolean)
+	if value == chargingFlag then
+		return
+	end
+	chargingFlag = value
+	if not value then
+		CrouchAnimator.setLocalCharge(0)
+	end
+	if chargeRemote then
+		chargeRemote:FireServer(value)
+	end
+end
+
 local function enterIdle()
 	state = "Idle"
-	HudController.setCharge(nil)
+	setCharging(false)
 	local hum = humanoid
 	if hum then
 		hum.WalkSpeed = Config.WalkSpeed
@@ -83,6 +89,7 @@ local function startCharge()
 		return
 	end
 	state = "Charging"
+	setCharging(true)
 	chargeStart = os.clock()
 	hum.WalkSpeed = 0
 	hum.AutoRotate = false
@@ -110,7 +117,7 @@ local function releaseCharge()
 	collided = false
 
 	state = "Airborne"
-	HudController.setCharge(nil)
+	setCharging(false)
 	hum.WalkSpeed = 0
 	hum.AutoRotate = false
 	hrp.AssemblyLinearVelocity = velocity
@@ -154,10 +161,21 @@ local function onHeartbeat(dt: number)
 			enterIdle()
 			return
 		end
-		HudController.setCharge((os.clock() - chargeStart) / Config.ChargeTime)
-		-- El personaje mira hacia donde apunta la cámara
-		local position = hrp.Position
-		hrp.CFrame = CFrame.lookAt(position, position + cameraFlatLook())
+		local charge = math.clamp((os.clock() - chargeStart) / Config.ChargeTime, 0, 1)
+		CrouchAnimator.setLocalCharge(charge)
+
+		-- A/D (o el joystick hacia los costados) giran al personaje en el lugar para afinar la puntería
+		local camera = workspace.CurrentCamera
+		if camera then
+			local right = flatten(camera.CFrame.RightVector)
+			if right.Magnitude > 1e-3 then
+				local turn = math.clamp(hum.MoveDirection:Dot(right.Unit), -1, 1)
+				if math.abs(turn) > 0.05 then
+					local yaw = -turn * math.rad(Config.ChargeTurnSpeed) * dt
+					hrp.CFrame = hrp.CFrame * CFrame.Angles(0, yaw, 0)
+				end
+			end
+		end
 	elseif state == "Airborne" then
 		local current = hrp.AssemblyLinearVelocity
 
@@ -248,6 +266,7 @@ local function styleTouchButton()
 end
 
 function JumpController.start()
+	chargeRemote = Remotes.get("ChargeState")
 	ContextActionService:BindActionAtPriority(
 		ACTION_NAME,
 		onAction,
