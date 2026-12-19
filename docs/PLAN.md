@@ -11,11 +11,11 @@ El jugador está parado sobre una torre. **Mantiene apretado Espacio** para carg
 | Regla | Decisión |
 |---|---|
 | Movimiento en la torre | **Se puede caminar** sobre la tapa de la torre (WASD o joystick), a una velocidad reducida (`WalkSpeed` de 12) para poder ajustar la posición con precisión. Si te caés del borde caminando, perdés. |
-| Dirección del salto | **La elige el jugador.** El salto sale hacia donde mira el personaje. Mientras carga, el personaje gira para mirar hacia donde apunta la cámara (como el *shift lock*), así se apunta con el mouse o el dedo. |
+| Dirección del salto | **La elige el jugador.** El salto sale hacia donde mira el personaje, que gira al caminar. Mientras carga, el input hacia los costados lo gira en el lugar para afinar la puntería (ver Fase 1b). |
 | Carga | Arranca al apretar Espacio (en el celular, un botón en pantalla, y en el joystick, el botón A). Llega al máximo en `ChargeTime` segundos y ahí se queda fija. Se suelta el botón y salta. |
 | Cuándo se puede cargar | Solo con el personaje en el piso y quieto (velocidad horizontal menor a `ChargeMaxSpeed`). Si se aprieta en el aire o caminando, no pasa nada. **Mientras carga no puede caminar**, solo girar. |
 | Control en el aire | **Sí hay.** Durante el vuelo, WASD o el joystick empujan un poco al personaje hacia adelante, atrás o a los costados (según la cámara). Sirve para corregir un salto mal calculado, pero no para salvar uno muy errado: el cambio de velocidad total por salto tiene un tope (`AirControlMaxDelta`). |
-| Pista visual | Una barra de carga sin marcas de distancia, el personaje que se agacha y un sonido que va subiendo de tono. No hay ninguna línea de trayectoria. |
+| Pista visual | El personaje se agacha más cuanto más carga y tiembla cuando llega al máximo. También hay un sonido que va subiendo de tono. No hay barra ni línea de trayectoria. |
 | Aterrizaje normal | Al tocar la parte de arriba de una torre se frena el movimiento horizontal, para que el personaje no se resbale del borde. Desde ahí puede caminar para acomodarse. |
 | Aterrizaje con carga máxima (trastabilleo) | Si el salto salió con carga ≥ `StumbleThreshold` (0,95), al aterrizar el personaje **trastabilla**: sigue deslizándose `StumbleDistance` (unos 2,5 studs) hacia donde venía, durante `StumbleDuration` (0,35 s), sin poder controlarlo y con una animación de tropiezo. Si cayó cerca del borde, puede irse a la lava. Así, ir a fondo tiene un riesgo. |
 | Puntaje | Es el número de la torre más lejana a la que llegó en esa partida. Saltarse una torre está permitido, si alguien llega. |
@@ -156,6 +156,33 @@ Cada fase es un PR aparte. Antes de abrirlo, correr `stylua src`, `selene src` y
 - Con WASD en el aire se corrige un poco la trayectoria en las 4 direcciones, sin frenar el salto en seco y sin poder "volar".
 - Con carga máxima, al aterrizar el personaje se desliza unos 2–3 studs hacia adelante con animación de tropiezo; con carga menor, se queda donde cayó.
 
+### Fase 1b: Ajustes después de la primera prueba
+
+Resultado de la prueba de la Fase 1: la física coincide con la fórmula (60,9 studs reales contra 62,1 esperados con carga máxima, un 2% de error). El control en el aire funciona como se buscaba: desplaza sin rotar al personaje y no hay que cambiarlo.
+
+**1. El salto sale hacia donde mira el personaje, no la cámara**
+- Se saca el giro automático hacia la cámara mientras se carga.
+- Para apuntar, el personaje camina: con `AutoRotate` gira solo hacia donde se mueve.
+- **Ajuste fino mientras carga:** el input horizontal (A/D, o el joystick hacia los costados) **gira al personaje en el lugar**, a `ChargeTurnSpeed` (90°/s), sin moverlo. Así se puede corregir la puntería sin dejar de cargar, también en el celular. Adelante y atrás no hacen nada mientras se carga.
+
+**2. Agacharse como pista principal de la carga (en vez de la barra)**
+- Mientras carga, el personaje **se va agachando** en proporción a la carga: a más carga, más abajo. Con carga máxima llega a la posición más baja y **tiembla levemente**, para avisar que está a fondo (y que va a trastabillar).
+- Al soltar, el cuerpo se estira de golpe (unas décimas de segundo) mientras sale el salto.
+- **Cómo se hace, sin assets:** pose procedural en avatares R15. En cada `Stepped`, después del Animator, se modifican los `Motor6D.Transform`: el `Root` baja (`CrouchDepth` = 1,6 studs a carga máxima), y `LeftHip`/`RightHip`, `LeftKnee`/`RightKnee` y `LeftAnkle`/`RightAnkle` se doblan para que los pies queden en el piso. El torso se inclina un poco hacia adelante.
+- **Que lo vean los demás jugadores:** los cambios a `Motor6D.Transform` no se replican. El cliente avisa al servidor con un remote `ChargeState(isCharging)`; el servidor guarda el atributo `ChargeStartedAt` en el personaje y cada cliente dibuja el agachado de los otros jugadores calculando la carga a partir de ese atributo.
+- **Avatares R6:** el juego se configura para usar solo R15 (Game Settings → Avatar → R15). Esa opción se cambia en Studio, no desde el código, y la tiene que tocar Agustín una vez.
+- **La barra:** se saca. Queda el sonido que sube de tono (Fase 4) como segunda pista.
+
+**3. Carga máxima siempre igual**
+Es el comportamiento esperado: la física es determinista y cargar a fondo siempre llega a unos 62 studs en plano. En las torres de prueba eso alcanza para ir y volver entre la primera y la última, pero en el recorrido real de la Fase 2 cada torre está a otra distancia y a otra altura, así que la carga máxima va a pasarse de largo casi siempre. Además, a fondo se trastabilla. No se cambia nada.
+
+**Aceptación de la Fase 1b:**
+- Si el personaje mira a la derecha y la cámara hacia adelante, salta hacia la derecha.
+- Mientras carga, A/D (o el joystick) lo giran en el lugar, sin moverlo.
+- Al cargar se va agachando de forma continua y a carga máxima tiembla. Al soltar se estira.
+- No aparece la barra.
+- Con 2 jugadores (Test → 2 Players), cada uno ve al otro agacharse.
+
 ### Fase 2: Recorrido infinito, muerte y puntaje
 
 - `TowerGenerator.luau` y `CourseService.luau`, con la generación y la dificultad de la sección 4.
@@ -226,7 +253,7 @@ Según el informe anual de Roblox de 2024, **cerca del 80% de los usuarios diari
 
 ## 10. Decisiones tomadas
 
-1. **Barra de carga:** se ve, sin marcas de distancia.
+1. **Pista de carga:** el personaje se agacha (sin barra).
 2. **Abajo:** lava (la estética se puede cambiar después).
 3. **Carga:** sube hasta el máximo y se queda ahí. Ir a fondo tiene el costo del trastabilleo.
 4. **Recorrido:** compartido entre todos los jugadores del servidor.
