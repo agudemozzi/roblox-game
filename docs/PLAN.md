@@ -276,6 +276,36 @@ Es el comportamiento esperado: la física es determinista y cargar a fondo siemp
 - Pasando la torre 25 el cielo se pone de atardecer, y así sucesivamente. Para probar rápido, en Studio habrá un atributo de debug, `DebugStartTower` en `workspace`, que te hace arrancar desde esa torre.
 - No hay ningún resaltado de la torre siguiente.
 
+### Fase 2c: Sonido de recompensa, molinete hacia adelante y nubes con volumen
+
+**1. Sonido de recompensa**
+- Se reemplaza el "ping" por **campanitas propias**, generadas para este juego: un arpegio mayor que sube (do-mi-sol-do…) con timbre de campana y un acorde final. **Cuantas más torres saltaste, más notas tiene**, y con 3 o más se le suman destellos. Así el sonido escala igual que el premio.
+- Archivos: `assets/sounds/bonus_2.ogg` … `bonus_5.ogg`. Para usarlos, Agustín los sube una vez a Roblox (Studio → Window → Asset Manager → Bulk Import, o en create.roblox.com → Development Items → Audio) y pega los IDs en `Config.BonusSoundIds`. Mientras no haya IDs, no suena nada (no se usa el ping).
+- Además, cada aterrizaje normal (+1) hace un "tic" muy suave y corto, para que sumar un punto también se sienta. Se configura con `Config.LandSoundId`, opcional.
+- Si las campanitas no gustan, la alternativa es elegir sonidos del Creator Store (Toolbox → Audio, buscar "reward", "level up" o "chime", filtrando por los subidos por Roblox para que no haya problemas de permisos) y pegar esos IDs en el mismo lugar.
+
+**2. Molinete hacia adelante, los dos brazos juntos**
+- Se invierte el sentido del giro (hacia adelante, como quien trata de equilibrarse) y los dos brazos giran **sincronizados**, sin el desfase de medio giro.
+- Queda configurable: `WindmillDirection` (1 o -1) y `WindmillArmOffset` (0 = juntos, 180 = alternados).
+
+**3. Nubes con volumen (adiós a la "pileta")**
+- **Por qué se veía mal:** la capa de abajo era un plano opaco y liso. Desde lejos, o con poca luz, parece agua gris. Además, con el ascenso del recorrido las nubes quedan cada vez más lejos.
+- **Nubes en cada cliente:** las nubes son solo visuales, así que pasan del servidor a un `CloudController` en el cliente. Siempre se ubican **a una distancia fija debajo de la torre actual del jugador** (`CloudDepth` = 35 studs) y lo siguen suavemente. Así cada jugador ve su propio mar de nubes debajo, aunque estén a distintas alturas en el mismo servidor.
+- **Perder sigue siendo caer en las nubes:** el servidor usa la misma regla. Perdés si bajás de `topY(torre actual) − CloudDepth − 12`.
+- **Cómo se arman:**
+  - **Bollos (cúmulos):** grupos de 5 a 9 esferas superpuestas de distintos tamaños. Las de abajo son más anchas y aplastadas, y las de arriba más chicas, lo que da la forma de "coliflor". Hay unos 70 grupos alrededor del jugador, con transparencias de 0 a 0,3 y material `SmoothPlastic` blanco con un poco de color según la zona.
+  - **Niebla suave entre los bollos:** unos 16 `ParticleEmitter` con la textura de humo que viene con Roblox (`rbxasset://textures/particles/smoke_main.dds`): partículas enormes (40–80 studs), lentas y de larga vida. Rellenan los huecos y suavizan los bordes. La cantidad se configura con `CloudParticleRate`, para bajarla en el celular si hiciera falta.
+  - **Capa base:** solo una, **muy transparente** (0,6), bien abajo, para que no se vea el vacío entre los bollos. Ya no hay ningún plano opaco.
+- **El color cambia con la zona:** blancas de día, doradas y rosadas al atardecer, lilas al anochecer y azul oscuro y tenues en la estratósfera. **En el espacio desaparecen** con un fundido, y abajo solo queda oscuridad con un leve brillo azul, como el borde de la atmósfera. Se calcula con los mismos keyframes del cielo.
+- Los pilares de las torres bajan hasta quedar por debajo de las nubes del jugador: el pilar llega hasta `topY − CloudDepth − 40`.
+
+**Aceptación de la Fase 2c:**
+- Con las campanitas cargadas, cada bonus suena distinto y más "rico" cuanto más grande es. Un punto normal hace un tic suave.
+- En el aire los dos brazos giran juntos hacia adelante.
+- Desde la torre 0 se ven nubes con volumen, no un plano. Desde la 98 siguen estando justo debajo, oscuras y tenues. Pasando la 100 desaparecen.
+- Caer debajo de las nubes te hace perder, a cualquier altura.
+- En el emulador de celular el juego sigue andando fluido.
+
 ### Fase 3: Guardar progreso y tabla de líderes
 
 - `DataService.luau`: guarda el récord con `UpdateAsync`, carga al entrar y guarda al salir y en `BindToClose`. Con reintentos, y sin perder datos si falla la carga (en ese caso no sobrescribir).
