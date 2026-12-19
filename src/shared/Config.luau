@@ -41,10 +41,31 @@ local Config = {
 	LavaSurfaceY = 0,
 	LavaKillY = 4, -- si el HumanoidRootPart baja de esta altura, el jugador pierde
 
-	-- Torres de prueba de la Fase 1 (distancia en studs desde el centro de la torre 0)
+	-- Recorrido
 	StartTowerSide = 12,
-	TestTowerSide = 8,
-	TestTowerDistances = { 18, 30, 42, 54, 66 },
+	TowersAhead = 15, -- torres que se mantienen creadas por delante de cada jugador
+	TowersBehind = 3, -- y por detrás
+	DifficultyMaxTower = 60, -- a partir de esta torre la dificultad no sube más
+	MinTowerTop = 15,
+	MaxTowerTop = 60,
+	MinEdgeGap = 4, -- studs mínimos entre los bordes de dos torres seguidas
+	ReachFraction = 0.85, -- cuánto del alcance máximo se usa como distancia máxima entre bordes
+	StumbleSafeFraction = 0.8, -- por encima de esto hace falta carga máxima: la tapa debe ser más grande
+	MaxHeadingDegrees = 60, -- cuánto se puede desviar el recorrido respecto de la dirección inicial
+
+	-- Dificultad: valores en la torre 0 (Easy) y en DifficultyMaxTower (Hard)
+	DistMinEasy = 14, -- distancia entre centros, en studs
+	DistMaxEasy = 22,
+	DistMinHard = 22,
+	DistMaxHard = 48,
+	HeightMinEasy = -2, -- desnivel respecto de la torre anterior, en studs
+	HeightMaxEasy = 2,
+	HeightMinHard = -12,
+	HeightMaxHard = 10,
+	SideEasy = 10, -- lado de la tapa
+	SideHard = 4,
+	TurnEasy = 15, -- giro máximo entre torres, en grados
+	TurnHard = 60,
 }
 
 return table.freeze(Config)

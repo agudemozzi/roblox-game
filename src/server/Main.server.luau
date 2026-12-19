@@ -1,15 +1,50 @@
 --!strict
 -- Punto de entrada del servidor.
 
+local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local CourseService = require(script.Parent.CourseService)
+local RunTracker = require(script.Parent.RunTracker)
 
 Players.RespawnTime = Config.RespawnTime
 CourseService.build()
+RunTracker.start()
+
+-- Los jugadores no chocan entre sí (se ven pero se atraviesan)
+local PLAYERS_GROUP = "Players"
+pcall(function()
+	PhysicsService:RegisterCollisionGroup(PLAYERS_GROUP)
+end)
+PhysicsService:CollisionGroupSetCollidable(PLAYERS_GROUP, PLAYERS_GROUP, false)
+
+local function setCollisionGroup(instance: Instance)
+	if instance:IsA("BasePart") then
+		instance.CollisionGroup = PLAYERS_GROUP
+	end
+end
+
+local function onCharacterAdded(character: Model)
+	for _, descendant in character:GetDescendants() do
+		setCollisionGroup(descendant)
+	end
+	character.DescendantAdded:Connect(setCollisionGroup)
+end
+
+local function onPlayerAdded(player: Player)
+	player.CharacterAdded:Connect(onCharacterAdded)
+	if player.Character then
+		onCharacterAdded(player.Character)
+	end
+end
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+for _, player in Players:GetPlayers() do
+	onPlayerAdded(player)
+end
 
 -- El cliente avisa cuando empieza o termina de cargar un salto. Lo guardamos como atributo del
 -- personaje para que todos los clientes puedan dibujar el agachado de los demás jugadores.

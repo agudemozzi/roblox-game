@@ -43,6 +43,7 @@ local collided = false
 local stumbleDirection = Vector3.zero
 local stumbleStart = 0
 local chargeRemote: RemoteEvent? = nil
+local landedRemote: RemoteEvent? = nil
 local chargingFlag = false
 
 local function flatten(v: Vector3): Vector3
@@ -124,6 +125,25 @@ local function releaseCharge()
 	hum:ChangeState(Enum.HumanoidStateType.Freefall)
 end
 
+-- Avisa al servidor sobre qué torre quedó parado el jugador (el servidor lo valida)
+local function reportLanding(hrp: BasePart)
+	local course = workspace:FindFirstChild("Course")
+	local remote = landedRemote
+	if not course or not remote then
+		return
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { course }
+	local result = workspace:Raycast(hrp.Position, Vector3.new(0, -8, 0), params)
+	if result then
+		local index = result.Instance:GetAttribute("Index")
+		if typeof(index) == "number" and index > 0 then
+			remote:FireServer(index)
+		end
+	end
+end
+
 local function onLanded(hum: Humanoid, hrp: BasePart)
 	-- Medición de debug: distancia real contra la teórica
 	local realDistance = flatten(hrp.Position - launchPosition).Magnitude
@@ -147,6 +167,7 @@ local function onLanded(hum: Humanoid, hrp: BasePart)
 		hum.WalkSpeed = Config.WalkSpeed
 		hum.AutoRotate = true
 		state = "Idle"
+		reportLanding(hrp)
 	end
 end
 
@@ -209,6 +230,7 @@ local function onHeartbeat(dt: number)
 		if elapsed >= Config.StumbleDuration then
 			hrp.AssemblyLinearVelocity = Vector3.new(0, current.Y, 0)
 			enterIdle()
+			reportLanding(hrp)
 		else
 			-- Frena de forma gradual; el recorrido total es StumbleDistance
 			local speed = 2 * (Config.StumbleDistance / Config.StumbleDuration) * (1 - elapsed / Config.StumbleDuration)
@@ -267,6 +289,7 @@ end
 
 function JumpController.start()
 	chargeRemote = Remotes.get("ChargeState")
+	landedRemote = Remotes.get("Landed")
 	ContextActionService:BindActionAtPriority(
 		ACTION_NAME,
 		onAction,

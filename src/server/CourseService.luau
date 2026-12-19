@@ -1,22 +1,42 @@
 --!strict
--- Crea el recorrido. En la Fase 1 son pocas torres fijas de prueba y la lava.
+-- Recorrido infinito. Los datos de las torres se generan en orden con una semilla (así es el
+-- mismo para todos); las partes solo existen cerca de cada jugador, para no acumular objetos.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local TowerGenerator = require(ReplicatedStorage.Shared.TowerGenerator)
+
+type TowerData = TowerGenerator.TowerData
 
 local CourseService = {}
 
 local CAP_HEIGHT = 0.5
 
-local function makeTower(parent: Instance, index: number, centerZ: number, side: number)
-	local pillarHeight = Config.TowerTopY - CAP_HEIGHT
+local rng = Random.new()
+local towers: { [number]: TowerData } = {}
+local highestGenerated = 0
+local built: { [number]: { BasePart } } = {}
+local course: Folder? = nil
+local lava: BasePart? = nil
+
+local function ensureGenerated(upTo: number)
+	while highestGenerated < upTo do
+		local index = highestGenerated + 1
+		towers[index] = TowerGenerator.nextTower(rng, index, towers[highestGenerated])
+		highestGenerated = index
+	end
+end
+
+local function makeTower(parent: Instance, data: TowerData): { BasePart }
+	local topY = data.center.Y
+	local pillarHeight = topY - CAP_HEIGHT
 
 	local pillar = Instance.new("Part")
-	pillar.Name = `Tower{index}_Pillar`
+	pillar.Name = `Tower{data.index}_Pillar`
 	pillar.Anchored = true
-	pillar.Size = Vector3.new(side, pillarHeight, side)
-	pillar.Position = Vector3.new(0, pillarHeight / 2, centerZ)
+	pillar.Size = Vector3.new(data.side, pillarHeight, data.side)
+	pillar.Position = Vector3.new(data.center.X, pillarHeight / 2, data.center.Z)
 	pillar.Material = Enum.Material.Slate
 	pillar.Color = Color3.fromRGB(70, 70, 80)
 	pillar.TopSurface = Enum.SurfaceType.Smooth
@@ -24,7 +44,7 @@ local function makeTower(parent: Instance, index: number, centerZ: number, side:
 
 	-- La tapa es donde se aterriza. La torre 0 usa SpawnLocation para que ahí aparezcan los jugadores.
 	local cap: BasePart
-	if index == 0 then
+	if data.index == 0 then
 		local spawn = Instance.new("SpawnLocation")
 		spawn.Neutral = true
 		spawn.Duration = 0
@@ -37,15 +57,17 @@ local function makeTower(parent: Instance, index: number, centerZ: number, side:
 	else
 		cap = Instance.new("Part")
 	end
-	cap.Name = `Tower{index}`
+	cap.Name = `Tower{data.index}`
 	cap.Anchored = true
-	cap.Size = Vector3.new(side, CAP_HEIGHT, side)
-	cap.Position = Vector3.new(0, Config.TowerTopY - CAP_HEIGHT / 2, centerZ)
+	cap.Size = Vector3.new(data.side, CAP_HEIGHT, data.side)
+	cap.Position = Vector3.new(data.center.X, topY - CAP_HEIGHT / 2, data.center.Z)
 	cap.Material = Enum.Material.SmoothPlastic
-	cap.Color = if index == 0 then Color3.fromRGB(80, 200, 120) else Color3.fromRGB(90, 160, 255)
-	cap:SetAttribute("Index", index)
-	cap:SetAttribute("TopY", Config.TowerTopY)
+	cap.Color = if data.index == 0 then Color3.fromRGB(80, 200, 120) else Color3.fromRGB(90, 160, 255)
+	cap:SetAttribute("Index", data.index)
+	cap:SetAttribute("TopY", topY)
 	cap.Parent = parent
+
+	return { pillar, cap }
 end
 
 function CourseService.build()
@@ -60,27 +82,91 @@ function CourseService.build()
 		end
 	end
 
-	local course = Instance.new("Folder")
-	course.Name = "Course"
+	local seed = Random.new():NextInteger(1, 2 ^ 30)
+	rng = Random.new(seed)
+	towers = { [0] = TowerGenerator.first() }
+	highestGenerated = 0
 
-	makeTower(course, 0, 0, Config.StartTowerSide)
-	for i, distance in Config.TestTowerDistances do
-		makeTower(course, i, distance, Config.TestTowerSide)
+	local folder = Instance.new("Folder")
+	folder.Name = "Course"
+	folder.Parent = workspace
+	course = folder
+
+	local lavaPart = Instance.new("Part")
+	lavaPart.Name = "Lava"
+	lavaPart.Anchored = true
+	lavaPart.CanCollide = false
+	lavaPart.Size = Vector3.new(4096, 2, 4096)
+	lavaPart.Position = Vector3.new(0, Config.LavaSurfaceY - 1, 0)
+	lavaPart.Material = Enum.Material.Neon
+	lavaPart.Color = Color3.fromRGB(255, 90, 20)
+	lavaPart.Transparency = 0.1
+	lavaPart.Parent = folder
+	lava = lavaPart
+
+	CourseService.sync({})
+
+	-- Autocomprobación en Studio: ninguna torre puede ser imposible
+	if game:GetService("RunService"):IsStudio() then
+		local ok, problem = TowerGenerator.verify(500, seed)
+		if ok then
+			print("[Course] 500 torres verificadas")
+		else
+			warn(`[Course] PROBLEMA en el generador: {problem}`)
+		end
+	end
+	print(`[Course] listo (semilla {seed})`)
+end
+
+function CourseService.getTower(index: number): TowerData?
+	return towers[index]
+end
+
+-- Deja creadas solo las torres cercanas a los índices dados (el avance de cada jugador).
+function CourseService.sync(focusIndices: { number })
+	local parent = course
+	if not parent then
+		return
 	end
 
-	local lava = Instance.new("Part")
-	lava.Name = "Lava"
-	lava.Anchored = true
-	lava.CanCollide = false
-	lava.Size = Vector3.new(2048, 2, 2048)
-	lava.Position = Vector3.new(0, Config.LavaSurfaceY - 1, 0)
-	lava.Material = Enum.Material.Neon
-	lava.Color = Color3.fromRGB(255, 90, 20)
-	lava.Transparency = 0.1
-	lava.Parent = course
+	local wanted: { [number]: boolean } = { [0] = true }
+	local highestWanted = 0
+	local leader = 0
+	for _, focus in focusIndices do
+		leader = math.max(leader, focus)
+		for i = math.max(0, focus - Config.TowersBehind), focus + Config.TowersAhead do
+			wanted[i] = true
+			highestWanted = math.max(highestWanted, i)
+		end
+	end
+	if #focusIndices == 0 then
+		for i = 0, Config.TowersAhead do
+			wanted[i] = true
+		end
+		highestWanted = Config.TowersAhead
+	end
+	ensureGenerated(highestWanted)
 
-	course.Parent = workspace
-	print(`[Course] {#Config.TestTowerDistances + 1} torres de prueba creadas`)
+	for index, parts in built do
+		if not wanted[index] then
+			for _, part in parts do
+				part:Destroy()
+			end
+			built[index] = nil
+		end
+	end
+	for index in wanted do
+		if not built[index] then
+			built[index] = makeTower(parent, towers[index])
+		end
+	end
+
+	-- La lava acompaña al jugador que más avanzó
+	local lavaPart = lava
+	local leaderTower = towers[leader]
+	if lavaPart and leaderTower then
+		lavaPart.Position = Vector3.new(leaderTower.center.X, Config.LavaSurfaceY - 1, leaderTower.center.Z)
+	end
 end
 
 return CourseService
