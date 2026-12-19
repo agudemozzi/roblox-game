@@ -90,7 +90,14 @@ local function getRig(character: Model, now: number): Rig?
 	rig = buildRig(character)
 	if rig then
 		rigs[character] = rig
-		print(`[Crouch] avatar R15 listo para {character.Name}`)
+		print(
+			string.format(
+				"[Crouch] avatar R15 listo para %s (muslo %.2f, pantorrilla %.2f)",
+				character.Name,
+				rig.upperLength,
+				rig.lowerLength
+			)
+		)
 	else
 		if retryAt[character] == nil then
 			local humanoid = character:FindFirstChildOfClass("Humanoid")
@@ -150,7 +157,8 @@ local function resetPose(rig: Rig)
 end
 
 local function applyPose(rig: Rig, amount: number, now: number)
-	local drop = Config.CrouchDepth * amount
+	-- Proporcional al largo de la pierna: así funciona igual con avatares de piernas cortas o largas
+	local drop = Config.CrouchDepthRatio * (rig.upperLength + rig.lowerLength) * amount
 	local shake = 0
 	if amount >= Config.ChargeShakeThreshold then
 		shake = Config.ChargeShakeAmplitude * math.sin(now * 70)
