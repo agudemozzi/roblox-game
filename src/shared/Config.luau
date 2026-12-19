@@ -25,7 +25,7 @@ local Config = {
 	WindmillBlendIn = 0.2, -- segundos para entrar en la pose
 	WindmillBlendOut = 0.15, -- segundos para salir al aterrizar
 	WindmillFallDelay = 0.3, -- segundos cayendo (sin haber saltado) para empezar el molinete
-	WindmillDirection = -1, -- 1 o -1: sentido del giro de los brazos (-1 = hacia adelante)
+	WindmillDirection = 1, -- 1 = arriba de la vuelta la mano va hacia adelante; -1 = al revés
 	WindmillArmOffset = 0, -- grados de desfase entre brazos (0 = juntos, 180 = alternados) -- segundos que tarda en estirarse al soltar
 	CrouchBendSign = 1, -- poner -1 si las piernas se doblan para el lado equivocado
 	ChargeShakeThreshold = 0.98, -- desde esta carga el personaje tiembla

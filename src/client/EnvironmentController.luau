@@ -28,6 +28,7 @@ type Keyframe = {
 	tint: Color3,
 	cloudColor: Color3,
 	cloudVisibility: number,
+	cloudGlow: number,
 }
 
 local KEYFRAMES: { Keyframe } = {
@@ -47,6 +48,7 @@ local KEYFRAMES: { Keyframe } = {
 		tint = Color3.fromRGB(255, 255, 255),
 		cloudColor = Color3.fromRGB(255, 255, 255),
 		cloudVisibility = 1,
+		cloudGlow = 0,
 	},
 	{
 		tower = 25,
@@ -64,6 +66,7 @@ local KEYFRAMES: { Keyframe } = {
 		tint = Color3.fromRGB(255, 235, 220),
 		cloudColor = Color3.fromRGB(255, 205, 170),
 		cloudVisibility = 1,
+		cloudGlow = 0.05,
 	},
 	{
 		tower = 50,
@@ -81,6 +84,7 @@ local KEYFRAMES: { Keyframe } = {
 		tint = Color3.fromRGB(230, 225, 255),
 		cloudColor = Color3.fromRGB(190, 165, 225),
 		cloudVisibility = 0.85,
+		cloudGlow = 0.15,
 	},
 	{
 		tower = 75,
@@ -98,6 +102,7 @@ local KEYFRAMES: { Keyframe } = {
 		tint = Color3.fromRGB(215, 225, 255),
 		cloudColor = Color3.fromRGB(70, 85, 140),
 		cloudVisibility = 0.5,
+		cloudGlow = 0.25,
 	},
 	{
 		tower = 100,
@@ -115,6 +120,7 @@ local KEYFRAMES: { Keyframe } = {
 		tint = Color3.fromRGB(255, 255, 255),
 		cloudColor = Color3.fromRGB(30, 60, 140),
 		cloudVisibility = 0.12,
+		cloudGlow = 0,
 	},
 }
 

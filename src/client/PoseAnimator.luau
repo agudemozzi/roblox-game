@@ -55,9 +55,34 @@ local function findMotor(character: Model, name: string): Joint?
 	return nil
 end
 
+-- Rotación del sistema de coordenadas propio de cada articulación (C0 o Attachment0).
+-- Roblox no orienta todas igual (los hombros pueden estar en espejo), así que las poses se
+-- escriben en coordenadas del personaje (X = derecha, Y = arriba, -Z = adelante) y se convierten.
+local jointFrames: { [Joint]: CFrame } = setmetatable({}, { __mode = "k" }) :: any
+
+local function jointFrame(joint: Joint): CFrame
+	local cached = jointFrames[joint]
+	if cached then
+		return cached
+	end
+	local frame = CFrame.new()
+	if joint:IsA("Motor6D") then
+		frame = joint.C0.Rotation
+	elseif joint:IsA("AnimationConstraint") then
+		local attachment = joint.Attachment0
+		if attachment then
+			frame = attachment.CFrame.Rotation
+		end
+	end
+	jointFrames[joint] = frame
+	return frame
+end
+
+-- `cframe` está en coordenadas del personaje
 local function setTransform(joint: Joint, cframe: CFrame)
+	local frame = jointFrame(joint)
 	local anyJoint: any = joint
-	anyJoint.Transform = cframe
+	anyJoint.Transform = frame:Inverse() * cframe * frame
 end
 
 -- Posición (en el espacio local de `part`) del centro de una articulación que toca esa parte
@@ -244,7 +269,8 @@ local function applyPose(rig: Rig, amount: number, wind: number, phase: number, 
 	for i, motor in rig.shoulders do
 		local crouchArm = CFrame.Angles(-sign * math.rad(Config.CrouchArmSwing) * amount, 0, 0)
 		local armOffset = (i - 1) * math.rad(Config.WindmillArmOffset)
-		local windArm = CFrame.Angles(sign * Config.WindmillDirection * (phase + armOffset), 0, 0)
+		-- Ángulo negativo en X = la mano pasa por arriba hacia adelante (molinete de equilibrio)
+		local windArm = CFrame.Angles(-sign * Config.WindmillDirection * (phase + armOffset), 0, 0)
 		setTransform(motor, crouchArm * blend(windArm, wind))
 	end
 	for _, motor in rig.elbows do

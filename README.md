@@ -84,3 +84,9 @@ Los sonidos del juego están en `assets/sounds` (marimba: `bonus_2` a `bonus_5` 
 1. En Studio: **Window → Asset Manager → Bulk Import** y elegí los 5 archivos `.ogg`.
 2. Click derecho en cada audio → **Copy Asset ID**.
 3. Pegalos en `src/shared/Config.luau`, en `BonusSoundIds` y `LandSoundId`, con el formato `"rbxassetid://123456789"`.
+
+## Nubes
+
+Las nubes se arman con los modelos que haya en `assets/models/clouds` (Rojo los carga en `ReplicatedStorage.CloudAssets`). Si la carpeta está vacía, se usan cúmulos de esferas.
+
+Para agregar modelos: en Studio, Toolbox → buscá "cloud" → insertá la nube en Workspace, revisá en el Explorador que **no tenga scripts adentro**, clic derecho → **Save to File** → guardala como `.rbxm` en `assets/models/clouds/` (desde Windows: `\\wsl.localhost\Ubuntu\home\agudemozzi\Projects\roblox-game\assets\models\clouds`). Después borrala del Workspace. El juego las clona con tamaño y rotación al azar.

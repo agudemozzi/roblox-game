@@ -5,6 +5,8 @@
 -- * Los cúmulos están fijos en el mundo (para que haya paralaje al saltar) y se "teletransportan" al
 --   otro lado del campo cuando quedan lejos, así el mar de nubes nunca se termina.
 -- * Color y visibilidad los fija EnvironmentController según la zona (en el espacio desaparecen).
+-- * Si hay modelos en ReplicatedStorage.CloudAssets (archivos .rbxm en assets/models/clouds), se usan
+--   esos; si no, se arman cúmulos con esferas.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,6 +18,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 type Cell = {
 	model: Model,
 	offset: Vector3, -- posición horizontal del centro de la celda (el Y lo pone el controlador)
+	rotation: CFrame,
 	parts: { BasePart },
 	baseTransparency: { number },
 	emitter: ParticleEmitter?,
@@ -29,7 +32,9 @@ local FOG_COUNT = 16
 local SMOKE_TEXTURE = "rbxasset://textures/particles/smoke_main.dds"
 
 local localPlayer = Players.LocalPlayer
-local folder: Folder
+local folder: Model
+local glow: Highlight
+local glowAmount = 0
 local baseLayer: BasePart
 local cells: { Cell } = {}
 local targetY = Config.TowerTopY - Config.CloudDepth
@@ -75,7 +80,58 @@ local function makeCluster(rng: Random): Cell
 		table.insert(transparencies, transparency)
 	end
 	model.WorldPivot = CFrame.new()
-	return { model = model, offset = Vector3.zero, parts = parts, baseTransparency = transparencies, emitter = nil }
+	return {
+		model = model,
+		offset = Vector3.zero,
+		rotation = CFrame.new(),
+		parts = parts,
+		baseTransparency = transparencies,
+		emitter = nil,
+	}
+end
+
+-- Una nube a partir de un modelo del Creator Store: se clona, se le sacan los scripts y se varía
+local function makeAssetCluster(rng: Random, template: Instance): Cell
+	local clone = template:Clone()
+	local model: Model
+	if clone:IsA("Model") then
+		model = clone
+	else
+		model = Instance.new("Model")
+		clone.Parent = model
+	end
+	model.Name = "Cloud"
+
+	local parts = {}
+	local transparencies = {}
+	for _, descendant in model:GetDescendants() do
+		if descendant:IsA("BaseScript") or descendant:IsA("ModuleScript") then
+			descendant:Destroy()
+		elseif descendant:IsA("BasePart") then
+			descendant.Anchored = true
+			descendant.CanCollide = false
+			descendant.CanQuery = false
+			descendant.CanTouch = false
+			descendant.CastShadow = false
+			table.insert(parts, descendant)
+			table.insert(transparencies, descendant.Transparency)
+		end
+	end
+
+	-- Centrar el pivote y llevar el ancho a un tamaño al azar
+	local boxCFrame, boxSize = model:GetBoundingBox()
+	model.WorldPivot = CFrame.new(boxCFrame.Position)
+	local width = math.max(boxSize.X, boxSize.Z, 0.1)
+	model:ScaleTo(model:GetScale() * rng:NextNumber(40, 90) / width)
+
+	return {
+		model = model,
+		offset = Vector3.zero,
+		rotation = CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0),
+		parts = parts,
+		baseTransparency = transparencies,
+		emitter = nil,
+	}
 end
 
 -- Niebla: partículas enormes y lentas que rellenan los huecos entre cúmulos
@@ -112,11 +168,18 @@ local function makeFog(): Cell
 	emitter.Parent = volume
 
 	model.WorldPivot = CFrame.new()
-	return { model = model, offset = Vector3.zero, parts = {}, baseTransparency = {}, emitter = emitter }
+	return {
+		model = model,
+		offset = Vector3.zero,
+		rotation = CFrame.new(),
+		parts = {},
+		baseTransparency = {},
+		emitter = emitter,
+	}
 end
 
 local function placeCell(cell: Cell)
-	cell.model:PivotTo(CFrame.new(cell.offset.X, currentY, cell.offset.Z))
+	cell.model:PivotTo(CFrame.new(cell.offset.X, currentY, cell.offset.Z) * cell.rotation)
 end
 
 -- Mueve al otro lado del campo las celdas que quedaron lejos del jugador (el campo "da la vuelta")
@@ -161,6 +224,10 @@ local function applyLook()
 	end
 	baseLayer.Color = cloudColor
 	baseLayer.Transparency = if hidden then 1 else 0.6 + (1 - visibility) * 0.4
+	-- Brillo propio (sobre todo de noche), para que no se vean como manchas oscuras
+	glow.FillColor = cloudColor
+	glow.FillTransparency = 1 - glowAmount * visibility
+	glow.Enabled = not hidden and glowAmount > 0.01
 end
 
 local function towerTopY(index: number): number?
@@ -178,22 +245,53 @@ local function setTower(index: number)
 	end
 end
 
--- La llama EnvironmentController con el color y la visibilidad (0 a 1) de la zona actual
-function CloudController.setLook(color: Color3, newVisibility: number)
-	if color ~= cloudColor or math.abs(newVisibility - visibility) > 0.001 then
+-- La llama EnvironmentController con el color, la visibilidad (0 a 1) y el brillo propio (0 a 1)
+function CloudController.setLook(color: Color3, newVisibility: number, newGlow: number)
+	if
+		color ~= cloudColor
+		or math.abs(newVisibility - visibility) > 0.001
+		or math.abs(newGlow - glowAmount) > 0.001
+	then
 		cloudColor = color
 		visibility = newVisibility
+		glowAmount = newGlow
 		lookDirty = true
 	end
 end
 
 function CloudController.start()
-	folder = Instance.new("Folder")
+	folder = Instance.new("Model")
 	folder.Name = "LocalClouds"
+
+	glow = Instance.new("Highlight")
+	glow.Adornee = folder
+	glow.OutlineTransparency = 1
+	glow.FillTransparency = 1
+	glow.DepthMode = Enum.HighlightDepthMode.Occluded
+	glow.Enabled = false
+	glow.Parent = folder
+
+	-- Modelos de nube propios, si los hay
+	local templates: { Instance } = {}
+	local assets = ReplicatedStorage:WaitForChild("CloudAssets", 3)
+	if assets then
+		for _, child in assets:GetChildren() do
+			if child:IsA("Model") or child:IsA("BasePart") then
+				table.insert(templates, child)
+			end
+		end
+	end
+	print(
+		if #templates > 0
+			then `[Clouds] usando {#templates} modelos de CloudAssets`
+			else "[Clouds] sin modelos en CloudAssets: uso cúmulos de esferas"
+	)
 
 	local rng = Random.new(7)
 	for _ = 1, CLUSTER_COUNT do
-		local cell = makeCluster(rng)
+		local cell = if #templates > 0
+			then makeAssetCluster(rng, templates[rng:NextInteger(1, #templates)])
+			else makeCluster(rng)
 		cell.offset = Vector3.new(rng:NextNumber(-FIELD_HALF, FIELD_HALF), 0, rng:NextNumber(-FIELD_HALF, FIELD_HALF))
 		cell.model.Parent = folder
 		table.insert(cells, cell)
