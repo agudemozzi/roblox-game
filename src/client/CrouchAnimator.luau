@@ -1,7 +1,9 @@
 --!strict
 -- Agachado procedural: cuanto más carga el salto, más se agacha el personaje.
 --
--- Funciona con avatares R15 modificando el Transform de los Motor6D (sin assets de animación).
+-- Funciona con avatares R15 modificando el Transform de las articulaciones (sin assets de animación).
+-- Las articulaciones pueden ser Motor6D (rig clásico) o AnimationConstraint (rig con la
+-- "Avatar Joint Upgrade" de Roblox, que hoy es el default). Ambas tienen Transform.
 -- Esos cambios no se replican, así que cada cliente anima a todos los personajes:
 --   * el propio, con la carga local (setLocalCharge)
 --   * los demás, con el atributo "ChargeStartedAt" que fija el servidor
@@ -13,12 +15,15 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 
+-- Motor6D o AnimationConstraint: lo único que usamos es su propiedad Transform
+type Joint = Instance
+
 type Rig = {
-	root: Motor6D,
-	waist: Motor6D?,
-	hips: { Motor6D },
-	knees: { Motor6D },
-	ankles: { Motor6D },
+	root: Joint,
+	waist: Joint?,
+	hips: { Joint },
+	knees: { Joint },
+	ankles: { Joint },
 	upperLength: number,
 	lowerLength: number,
 }
@@ -33,12 +38,18 @@ local retryAt: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local displayed: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local posed: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
-local function findMotor(character: Model, name: string): Motor6D?
-	local found = character:FindFirstChild(name, true)
-	if found and found:IsA("Motor6D") then
-		return found
+local function findMotor(character: Model, name: string): Joint?
+	for _, descendant in character:GetDescendants() do
+		if descendant.Name == name and (descendant:IsA("AnimationConstraint") or descendant:IsA("Motor6D")) then
+			return descendant
+		end
 	end
 	return nil
+end
+
+local function setTransform(joint: Joint, cframe: CFrame)
+	local anyJoint: any = joint
+	anyJoint.Transform = cframe
 end
 
 local function buildRig(character: Model): Rig?
@@ -123,18 +134,18 @@ local function solveLegs(upper: number, lower: number, drop: number): (number, n
 end
 
 local function resetPose(rig: Rig)
-	rig.root.Transform = CFrame.new()
+	setTransform(rig.root, CFrame.new())
 	if rig.waist then
-		rig.waist.Transform = CFrame.new()
+		setTransform(rig.waist, CFrame.new())
 	end
 	for _, motor in rig.hips do
-		motor.Transform = CFrame.new()
+		setTransform(motor, CFrame.new())
 	end
 	for _, motor in rig.knees do
-		motor.Transform = CFrame.new()
+		setTransform(motor, CFrame.new())
 	end
 	for _, motor in rig.ankles do
-		motor.Transform = CFrame.new()
+		setTransform(motor, CFrame.new())
 	end
 end
 
@@ -147,18 +158,18 @@ local function applyPose(rig: Rig, amount: number, now: number)
 	local a, b = solveLegs(rig.upperLength, rig.lowerLength, drop)
 	local sign = Config.CrouchBendSign
 
-	rig.root.Transform = CFrame.new(0, -(drop + shake), 0)
+	setTransform(rig.root, CFrame.new(0, -(drop + shake), 0))
 	if rig.waist then
-		rig.waist.Transform = CFrame.Angles(-sign * Config.CrouchTorsoLean * amount, 0, 0)
+		setTransform(rig.waist, CFrame.Angles(-sign * Config.CrouchTorsoLean * amount, 0, 0))
 	end
 	for _, motor in rig.hips do
-		motor.Transform = CFrame.Angles(sign * a, 0, 0)
+		setTransform(motor, CFrame.Angles(sign * a, 0, 0))
 	end
 	for _, motor in rig.knees do
-		motor.Transform = CFrame.Angles(-sign * (a + b), 0, 0)
+		setTransform(motor, CFrame.Angles(-sign * (a + b), 0, 0))
 	end
 	for _, motor in rig.ankles do
-		motor.Transform = CFrame.Angles(sign * b, 0, 0)
+		setTransform(motor, CFrame.Angles(sign * b, 0, 0))
 	end
 end
 
