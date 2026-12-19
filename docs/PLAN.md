@@ -306,6 +306,32 @@ Es el comportamiento esperado: la física es determinista y cargar a fondo siemp
 - Caer debajo de las nubes te hace perder, a cualquier altura.
 - En el emulador de celular el juego sigue andando fluido.
 
+### Fase 2d: Molinete corregido y nubes con mejor aspecto
+
+**1. Molinete: por qué sigue girando mal**
+- Las rotaciones se aplican en el sistema de coordenadas *propio* de cada articulación. En las articulaciones nuevas de Roblox (`AnimationConstraint`), el hombro izquierdo y el derecho pueden estar orientados en espejo, así que el mismo ángulo hace girar un brazo para adelante y el otro para atrás. Por eso cambiar el sentido no lo arregló.
+- **Arreglo:** todas las poses se definen en coordenadas *del personaje* (X = derecha del personaje) y se convierten al sistema de cada articulación antes de aplicarlas, con `frame⁻¹ · R · frame`, donde `frame` es la rotación de `C0` (Motor6D) o de `Attachment0` (AnimationConstraint). Así "adelante" es adelante en las dos articulaciones, sin importar cómo las armó Roblox.
+- "Hacia adelante" queda definido como en un molinete de equilibrio: **arriba de la vuelta la mano va hacia adelante**, los dos brazos juntos. `WindmillDirection = 1` es ese sentido.
+- Esto también deja más firmes el agachado y los brazos hacia atrás al cargar.
+
+**2. Nubes: opciones**
+
+Hacer nubes lindas solo con esferas tiene un límite: se ven como bolas, y a la noche como bolas oscuras. Hay tres caminos:
+
+| Opción | Cómo | A favor | En contra |
+|---|---|---|---|
+| **A. Modelos de nube del Creator Store** (recomendada) | Agustín busca en el Toolbox "cloud" (Modelos o Mallas) y elige 3 o 4 nubes que le gusten, de creadores verificados y **sin scripts adentro**. Las guarda como `.rbxm` en `assets/models/clouds/`. Rojo las sube a `ReplicatedStorage.CloudAssets` y `CloudController` las clona en vez de las esferas, con tamaño, rotación y espejado al azar para que no se repitan. | Se ven como nubes de verdad, con mallas suaves. Él elige la estética. Quedan versionadas en el repo. | Depende de encontrar una que guste. Hay que revisar que no tenga scripts y su licencia. |
+| **B. Solo partículas** | Sacar las esferas y armar el mar entero con partículas grandes de humo (más emisores, más densas), con `LightInfluence` bajo para que de noche no queden negras. | No depende de assets externos. Se ve esponjoso desde arriba. | Las partículas "miran a la cámara" y desde cerca se nota. Dibujar muchas partículas transparentes cuesta en celulares. |
+| **C. Malla propia en Blender** | Modelar 3 o 4 nubes "low-poly" y subirlas como MeshPart. | Control total del estilo. | Lleva tiempo y conocimiento de Blender. |
+
+**En cualquier opción:**
+- **De noche no quedan negras:** las nubes tienen un mínimo de brillo propio. En las mallas se usa un `SurfaceAppearance` claro o un leve `Highlight` de relleno. En las partículas, `LightEmission` y poco `LightInfluence`. Además, el color por zona se aplica más suave.
+- Se mantienen la niebla de partículas entre nubes, el seguimiento a la torre del jugador y el fundido en el espacio.
+
+**Aceptación de la Fase 2d:**
+- En el aire, los dos brazos giran juntos y, arriba de la vuelta, las manos van hacia adelante.
+- Las nubes se ven como nubes desde la torre 0 y desde la 98: no como bolas, y de noche tampoco como manchas negras.
+
 ### Fase 3: Guardar progreso y tabla de líderes
 
 - `DataService.luau`: guarda el récord con `UpdateAsync`, carga al entrar y guarda al salir y en `BindToClose`. Con reintentos, y sin perder datos si falla la carga (en ese caso no sobrescribir).
