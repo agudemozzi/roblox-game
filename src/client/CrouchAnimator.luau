@@ -82,7 +82,20 @@ local function getRig(character: Model, now: number): Rig?
 		print(`[Crouch] avatar R15 listo para {character.Name}`)
 	else
 		if retryAt[character] == nil then
-			warn(`[Crouch] {character.Name} no tiene un avatar R15: no se puede agachar (Game Settings > Avatar > R15)`)
+			local humanoid = character:FindFirstChildOfClass("Humanoid")
+			local rigType = if humanoid then humanoid.RigType.Name else "sin Humanoid"
+			local missing = {}
+			for _, name in { "Root", "LeftHip", "RightHip", "LeftKnee", "RightKnee", "LeftAnkle", "RightAnkle" } do
+				if not findMotor(character, name) then
+					table.insert(missing, name)
+				end
+			end
+			warn(
+				`[Crouch] no se puede agachar a {character.Name}: RigType={rigType}, faltan [{table.concat(
+					missing,
+					", "
+				)}]. Hace falta R15 (Game Settings > Avatar > R15, y Guardar).`
+			)
 		end
 		retryAt[character] = now + 2
 	end
