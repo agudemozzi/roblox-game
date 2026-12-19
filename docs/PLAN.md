@@ -185,14 +185,42 @@ Es el comportamiento esperado: la física es determinista y cargar a fondo siemp
 
 ### Fase 2: Recorrido infinito, muerte y puntaje
 
-- `TowerGenerator.luau` y `CourseService.luau`, con la generación y la dificultad de la sección 4.
-- `RunService.luau` con la validación de la sección 6.
-- Al aterrizar en una torre (cuando termina el trastabilleo, si lo hay): avisar al servidor con `Landed(i)`.
-- Una lava visible (un Part grande de material Neon naranja con un poco de transparencia) en `LavaY`.
-- HUD con el puntaje actual, el récord de la sesión y una pantalla de "Perdiste: N torres" de 1,5 s antes de reiniciar.
-- Jugadores sin colisión entre sí (CollisionGroup `Players`).
+**Generación (`shared/TowerGenerator.luau`, función pura)**
+- `nextTower(rng: Random, index: number, prev: TowerData): TowerData`, donde `TowerData = { index, center: Vector3 (centro de la tapa), side: number, heading: number }`.
+- `heading` es la dirección acumulada del recorrido. Cada torre la gira un ángulo al azar dentro de ±giro(d), así el recorrido zigzaguea y el jugador tiene que apuntar.
+- La distancia de centro a centro sale de la tabla de la sección 4, con dos límites:
+  - **Mínima:** `prev.side/2 + side/2 + MinEdgeGap` (4 studs), para que las torres nunca se toquen y siempre haya que saltar.
+  - **Máxima:** el 85% de `maxRange(MaxLaunchSpeed, Δh)`, para que se pueda llegar siempre.
+- Si para llegar hace falta más del 80% del alcance máximo, la tapa mide al menos `StumbleDistance + 2`, para que el trastabilleo no sea una muerte segura.
+- La altura queda entre `MinTowerTop` (15) y `MaxTowerTop` (60), siempre arriba de la lava.
 
-**Aceptación:** se puede jugar sin fin. Las primeras 10 torres son fáciles y alrededor de la 40 ya cuesta. Nunca aparece una torre imposible (probar 200 torres con un script de debug que calcule distancia contra `maxRange`). Caer a la lava muestra el puntaje y te devuelve al inicio. Con 2 jugadores (Test → Clients and Servers → 2 Players) se ven entre sí, no chocan y cada uno tiene su puntaje.
+**Recorrido (`server/CourseService.luau`)**
+- Semilla al azar por servidor, con `Random.new(seed)`. Las torres se generan en orden, así el recorrido es el mismo para todos.
+- `ensureAhead(maxIndex)` mantiene `TowersAhead` (15) torres por delante del jugador que más avanzó. `prune(minIndex)` borra las que quedan más de 5 torres atrás del jugador más atrasado, pero la torre 0 no se borra nunca.
+- `getTower(index): TowerData?` lo usa la validación.
+- Se borran las torres de prueba de la Fase 1 y su config.
+- **Chequeo automático en Studio:** al arrancar, si `RunService:IsStudio()`, se generan 500 torres en memoria (sin crear partes) y se verifica que cada una se pueda alcanzar. El resultado sale en la salida como `[Course] 500 torres verificadas` o como un error con la torre problemática.
+
+**Partida (`server/RunTracker.luau`)**
+- El estado de cada jugador es `{ current, best }`, y el récord es solo de la sesión (se guarda en la Fase 3).
+- Remote `Landed(index)` con la validación de la sección 6. Si es válido: `current = index`, se actualiza `best` y se manda `RunUpdate`.
+- Al morir (`Humanoid.Died`, por la lava o por caerse caminando): `RunEnded { score, best, isNewBest }`, y la partida vuelve a 0. El personaje reaparece en la torre 0 a los `RespawnTime` segundos, como ahora.
+
+**Cliente**
+- `JumpController`: al terminar un aterrizaje (o el trastabilleo), hace un raycast corto hacia abajo contra `workspace.Course`. Si toca una tapa con atributo `Index`, manda `Landed(index)`.
+- **Torre siguiente resaltada:** la tapa de la torre `current + 1` brilla suave (un `Highlight` o un color más claro), solo para el jugador local. Así se entiende a dónde ir, sobre todo en el celular.
+- `HudController` nuevo (sin barra de carga): el puntaje grande arriba al centro, el récord chico debajo y, al morir, un cartel "Perdiste: N torres" ("¡Nuevo récord!" si corresponde) durante el tiempo de reaparición. Todo con tamaños en `Scale` y `DeviceSafeInsets`.
+
+**Varios**
+- Jugadores sin colisión entre sí (CollisionGroup `Players`, asignado en `CharacterAdded`).
+
+**Aceptación:**
+- Se juega sin fin. Las primeras 10 torres son fáciles y alrededor de la 40 ya cuesta.
+- En la salida aparece `[Course] 500 torres verificadas`, sin errores.
+- El puntaje sube al aterrizar en una torre nueva y no sube si volvés a la misma.
+- Caer a la lava o caerse caminando muestra el cartel y te devuelve a la torre 0 con el puntaje en 0. El récord de la sesión se mantiene.
+- La torre siguiente se distingue bien en PC y en el emulador de celular.
+- Con 2 jugadores (Test → 2 Players), cada uno tiene su puntaje, no chocan y las torres se siguen generando para el que va adelante.
 
 ### Fase 3: Guardar progreso y tabla de líderes
 
