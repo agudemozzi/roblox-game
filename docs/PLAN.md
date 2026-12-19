@@ -222,6 +222,60 @@ Es el comportamiento esperado: la física es determinista y cargar a fondo siemp
 - La torre siguiente se distingue bien en PC y en el emulador de celular.
 - Con 2 jugadores (Test → 2 Players), cada uno tiene su puntaje, no chocan y las torres se siguen generando para el que va adelante.
 
+### Fase 2b: Ajustes después de probar la Fase 2
+
+**1. Arreglo: el puntaje no subía**
+- **Causa:** el cliente avisa `Landed(i)` en el mismo instante en que aterriza, pero la posición del personaje le llega al servidor con unas décimas de retraso. En ese momento el servidor todavía lo ve en el aire (a 70 studs/s, unos 7 studs antes de la torre), así que la validación lo rechazaba siempre. Por eso el resaltado tampoco pasaba de la primera torre.
+- **Arreglo:** el servidor no valida una sola vez. Cuando llega `Landed(i)`, revisa la posición cada 0,1 s durante hasta 1,5 s y acepta apenas el personaje está sobre la tapa. Si en ese tiempo nunca coincide, lo descarta. Se agrega un log `[Run]` con el motivo de cada rechazo para diagnosticar.
+
+**2. Puntos con bonus por saltar varias torres de una**
+- Se separan dos cosas: la **torre actual** (dónde estás) y los **puntos** (lo que se muestra y se guarda como récord).
+- Si en un salto avanzás `n` torres, sumás **n² puntos**: 1 torre = 1, 2 torres = 4, 3 torres = 9, 4 torres = 16. El riesgo se paga mucho más que lo lineal.
+- Se puede avanzar hasta `MaxSkip` (5) torres en un salto. Volver a una torre anterior no suma ni resta.
+- Cuando `n ≥ 2`, aparece un **cartel grande y animado** en el centro de la pantalla, de color distinto según el nivel y con un sonido: "¡DOBLE! +4", "¡TRIPLE! +9", "¡CUÁDRUPLE! +16" y "¡QUÍNTUPLE! +25". El cartel aparece con un rebote de escala, el puntaje de arriba hace un "pop" y a los 1,2 s se desvanece.
+- El cartel de pérdida pasa a decir "Perdiste: N puntos (torre T)".
+- Los otros jugadores ven un mensaje corto en el chat del sistema cuando alguien hace un salto de 3 torres o más ("Agus hizo un TRIPLE +9").
+
+**3. Brazos en molinete en el aire**
+- Mientras está en el aire, el personaje gira los brazos en círculos (los hombros rotan sin parar, con el brazo izquierdo y el derecho desfasados medio giro). Las piernas se agitan un poco, como quien cae.
+- Empieza suave al despegar y se acelera con la caída (más rápido cuanto más rápido cae). Al aterrizar se corta en unas décimas.
+- Se hace con el mismo sistema procedural del agachado. `CrouchAnimator` pasa a llamarse `PoseAnimator` y maneja tres poses: agachado, estirón y molinete.
+- **Para que lo vean los demás:** el remote `ChargeState(bool)` pasa a ser `PoseState("idle" | "charging" | "airborne")`. El servidor guarda los atributos `Pose` y `PoseStartedAt` en el personaje y cada cliente anima a los demás a partir de ellos.
+
+**4. Del mar de lava a torres en el cielo**
+- **Se saca la lava.** Abajo hay un **mar de nubes**: unas cuantas capas grandes, blancas y semitransparentes, y "bollos" de nube (esferas blancas agrupadas) repartidos cerca del recorrido. Todo sin colisión, a `CloudY` = 0.
+- Los pilares de las torres bajan hasta perderse dentro de las nubes, así parecen columnas que salen de abajo.
+- **Perder = caer dentro de las nubes:** si el personaje baja de `CloudKillY` (unos studs por debajo de la capa de nubes), pierde. No hay piso que te frene: caés y desaparecés en las nubes, que con el molinete de brazos queda muy bien.
+- Las nubes acompañan al jugador que más avanzó, como antes la lava.
+
+**5. El cielo cambia a medida que avanzás (la sensación de escaparte de la tierra)**
+- **El recorrido sube de a poco:** la banda de alturas de las torres (`MinTowerTop`/`MaxTowerTop`) sube `ClimbPerTower` (0,8 studs) por torre. En la torre 100 estás unos 80 studs más arriba que al principio, y las caídas son cada vez más largas. Las nubes quedan siempre abajo, a la misma altura.
+- **El ambiente se calcula en cada cliente** según su propia torre. La iluminación de Roblox es una sola por servidor, pero si se cambia desde el cliente cada jugador ve la suya. Así, dos jugadores en el mismo servidor ven cielos distintos según cuánto avanzó cada uno.
+- Hay zonas que se mezclan de forma gradual entre una y otra:
+
+| Torres | Zona | Cielo |
+|---|---|---|
+| 0–24 | Día | celeste claro, sol alto, nubes blancas |
+| 25–49 | Atardecer | naranja y rosa, sol bajo |
+| 50–74 | Anochecer | violeta, aparecen las primeras estrellas |
+| 75–99 | Estratósfera | azul muy oscuro, muchas estrellas, las nubes se ven lejanas |
+| 100+ | Espacio | negro, estrellas, sin atmósfera; la tierra se ve abajo como un borde curvo azul |
+
+- Se hace con `Lighting` (ClockTime, Ambient, Brightness), `Atmosphere` (Density, Color, Haze), `Sky` (StarCount, CelestialBodiesShown) y `ColorCorrection`, interpolando según la torre. En el espacio, además, la gravedad podría bajar un poco, pero queda **para más adelante**, porque cambia toda la física y el generador.
+- Al cambiar de zona aparece un cartel corto con su nombre ("ATARDECER", "ESPACIO").
+
+**6. Se saca el resaltado de la torre siguiente.** No va a haber ninguna señal de cuál es la próxima.
+
+**7. Más adelante (no en esta fase):** el diseño de las torres como rocas flotantes, que va con la Fase 4 de presentación.
+
+**Aceptación de la Fase 2b:**
+- El puntaje sube al aterrizar en una torre nueva (con 2 jugadores también).
+- Saltando de la torre 1 a la 3 aparece "¡DOBLE! +4", y el puntaje sube 4.
+- En el aire, los brazos giran en molinete y el otro jugador también lo ve.
+- No hay lava: abajo hay nubes, y caer en ellas te hace perder.
+- Pasando la torre 25 el cielo se pone de atardecer, y así sucesivamente. Para probar rápido, en Studio habrá un atributo de debug, `DebugStartTower` en `workspace`, que te hace arrancar desde esa torre.
+- No hay ningún resaltado de la torre siguiente.
+
 ### Fase 3: Guardar progreso y tabla de líderes
 
 - `DataService.luau`: guarda el récord con `UpdateAsync`, carga al entrar y guarda al salir y en `BindToClose`. Con reintentos, y sin perder datos si falla la carga (en ese caso no sobrescribir).
