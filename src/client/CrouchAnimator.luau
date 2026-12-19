@@ -54,6 +54,35 @@ local function setTransform(joint: Joint, cframe: CFrame)
 	anyJoint.Transform = cframe
 end
 
+-- Posición (en el espacio local de `part`) del centro de una articulación que toca esa parte
+local function jointPositionIn(joint: Joint, part: BasePart): Vector3?
+	if joint:IsA("Motor6D") then
+		if joint.Part0 == part then
+			return joint.C0.Position
+		elseif joint.Part1 == part then
+			return joint.C1.Position
+		end
+	elseif joint:IsA("AnimationConstraint") then
+		for _, attachment in { joint.Attachment0, joint.Attachment1 } do
+			if attachment and attachment.Parent == part then
+				return attachment.Position
+			end
+		end
+	end
+	return nil
+end
+
+-- Largo real de un segmento: distancia entre las dos articulaciones de la parte.
+-- El tamaño de la parte no sirve: en avatares bloque las piezas se superponen.
+local function segmentLength(part: BasePart, topJoint: Joint, bottomJoint: Joint): number
+	local top = jointPositionIn(topJoint, part)
+	local bottom = jointPositionIn(bottomJoint, part)
+	if top and bottom then
+		return (top - bottom).Magnitude
+	end
+	return part.Size.Y
+end
+
 local function optionalJoints(character: Model, names: { string }): { Joint }
 	local found = {}
 	for _, name in names do
@@ -89,8 +118,8 @@ local function buildRig(character: Model): Rig?
 		ankles = { leftAnkle, rightAnkle },
 		shoulders = optionalJoints(character, { "LeftShoulder", "RightShoulder" }),
 		elbows = optionalJoints(character, { "LeftElbow", "RightElbow" }),
-		upperLength = upperLeg.Size.Y,
-		lowerLength = lowerLeg.Size.Y,
+		upperLength = segmentLength(upperLeg, leftHip, leftKnee),
+		lowerLength = segmentLength(lowerLeg, leftKnee, leftAnkle),
 	}
 end
 
