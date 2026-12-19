@@ -194,7 +194,7 @@ Cada fase es un PR aparte. Antes de abrirlo, correr `stylua src`, `selene src` y
 
 **Aceptación:** las monedas se acumulan entre sesiones, se puede comprar y equipar una estela y la compra queda guardada.
 
-## 8. Plataformas: celular y PC
+## 8. Plataformas: celular y PC primero, consola también
 
 Según el informe anual de Roblox de 2024, **cerca del 80% de los usuarios diarios juegan desde el celular, el 17% desde PC y el 3% desde consolas** (Xbox y PlayStation juntas). La guía oficial de Roblox también recomienda diseñar la interfaz primero para el celular. Por eso:
 
@@ -206,13 +206,15 @@ Según el informe anual de Roblox de 2024, **cerca del 80% de los usuarios diari
 - **Rendimiento:** pocas partes (las torres viejas se borran), materiales simples, partículas cortas y `StreamingEnabled` activado. La meta es que vaya a 60 fps en un celular de gama media.
 - Probar siempre con el emulador de dispositivos de Studio (Test → Device), en un teléfono chico y en una tablet.
 
-**Consola y joystick (fuera de foco)**
-- No es prioridad. Se deja `ButtonA` en el mismo bind del salto porque no cuesta nada, pero no se diseña ni se prueba especialmente para consola.
+**Consola (PlayStation y Xbox): soportada, con un nivel de pulido menor**
+- Tiene que funcionar bien, con el mismo esquema que el celular: stick izquierdo para caminar y para el control en el aire, stick derecho para la cámara (apuntar) y **botón A / Cruz** para cargar el salto (mantener y soltar), vía `ContextActionService` con `ButtonA`.
+- Toda la interfaz tiene que poder usarse con el joystick, incluida la tienda de la Fase 5 (`GuiService.SelectedObject`), y con textos legibles en una tele.
+- Se prueba al cierre de cada fase, pero el ajuste fino (sensación, tamaños, tiempos) se hace primero para celular y PC.
 
 **PC**
 - Espacio para cargar, WASD para moverse y el mouse para la cámara.
 
-**Aceptación transversal (desde la Fase 1):** cada fase se prueba en PC y en el emulador de celular de Studio antes de darla por terminada.
+**Aceptación transversal (desde la Fase 1):** cada fase tiene que sentirse muy bien en PC y en el emulador de celular de Studio, y funcionar correctamente con un joystick, antes de darla por terminada.
 
 ## 9. Instrucciones para quien implemente (Sonnet)
 
@@ -229,4 +231,4 @@ Según el informe anual de Roblox de 2024, **cerca del 80% de los usuarios diari
 3. **Carga:** sube hasta el máximo y se queda ahí. Ir a fondo tiene el costo del trastabilleo.
 4. **Recorrido:** compartido entre todos los jugadores del servidor.
 5. **Caminar y control en el aire:** sí, con velocidad reducida en la torre y control limitado en el aire.
-6. **Plataformas:** el foco está en el celular y la PC. La consola queda fuera de foco.
+6. **Plataformas:** la experiencia tiene que ser particularmente buena en celular y PC. La consola también se soporta y se prueba, pero con un nivel de pulido menor.
