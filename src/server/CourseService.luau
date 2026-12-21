@@ -12,7 +12,7 @@ type TowerData = TowerGenerator.TowerData
 local CourseService = {}
 
 local CAP_HEIGHT = 0.5
-local PILLAR_DEPTH_BELOW_CLOUDS = 40 -- el pilar sigue de largo por debajo de las nubes del jugador
+local PILLAR_LENGTH = 900 -- el pilar sigue de largo muy por debajo de las nubes: nunca se le ve la base
 local rng = Random.new()
 local towers: { [number]: TowerData } = {}
 local highestGenerated = 0
@@ -29,8 +29,8 @@ end
 
 local function makeTower(parent: Instance, data: TowerData): { BasePart }
 	local topY = data.center.Y
-	-- El pilar baja hasta perderse dentro de las nubes (que están CloudDepth debajo de la torre)
-	local bottomY = topY - Config.CloudDepth - PILLAR_DEPTH_BELOW_CLOUDS
+	-- El pilar baja hasta perderse muy por debajo de las nubes (también se lo ve al caer)
+	local bottomY = topY - PILLAR_LENGTH
 	local pillarHeight = topY - CAP_HEIGHT - bottomY
 
 	local pillar = Instance.new("Part")

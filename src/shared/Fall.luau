@@ -10,9 +10,16 @@ local Config = require(script.Parent.Config)
 local Fall = {}
 
 -- Studs extra de caída según la torre actual (0 en las primeras torres)
+-- Se calcula como tiempo: FallSecondsPerZone por cada zona del cielo, a la velocidad tope de caída.
+-- Así, desde el espacio se tarda lo mismo en cruzar cada zona hasta llegar al día.
 function Fall.extraDepth(towerIndex: number): number
-	local t = math.clamp(towerIndex / Config.FallFullDepthTower, 0, 1)
-	return Config.FallExtraDepthMax * t
+	local zones = math.clamp(towerIndex, 0, Config.FallFullDepthTower) / Config.FallZoneTowers
+	return zones * Config.FallSecondsPerZone * Config.FallTerminalSpeed
+end
+
+-- La profundidad extra más grande posible (desde el espacio)
+function Fall.maxExtraDepth(): number
+	return Fall.extraDepth(Config.FallFullDepthTower)
 end
 
 -- Altura a la que el jugador pierde, para una torre con la tapa a `topY`

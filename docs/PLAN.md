@@ -410,3 +410,10 @@ Según el informe anual de Roblox de 2024, **cerca del 80% de los usuarios diari
 - Ahora la caída es más profunda cuanto más alto estás (`Fall.luau`: hasta 330 studs extra desde la torre 100, unos 3,5 s con velocidad tope de 110 studs/s). El servidor usa el mismo cálculo para saber cuándo matar.
 - Efectos durante la caída (`FallController`): el cielo baja de zona en zona hasta el día, el mar de nubes se acerca desde abajo y se lo atraviesa, se abre el campo visual, pasan líneas de viento y al entrar en las nubes la pantalla se pone blanca hasta reaparecer.
 - Pendiente: un sonido de viento (hace falta subir un audio).
+
+## Fase 2g: torres hundidas en las nubes y caída por zonas
+
+- Los pilares ahora miden 900 studs: su base nunca queda a la vista y al caer se ven pasar.
+- Cada torre lleva 3 nubes chicas alrededor del pilar, a la altura del mar de nubes (solo en el cliente).
+- La caída se calcula por zonas: 1,3 s por cada zona del cielo subida (una cada 25 torres), a 110 studs/s. Desde el espacio son unos 5,5 s.
+- `Workspace.FallenPartsDestroyHeight = -5000` (en default.project.json), para que Roblox no borre al personaje en caídas hondas.

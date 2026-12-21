@@ -22,6 +22,7 @@ type Cell = {
 	parts: { BasePart },
 	baseTransparency: { number },
 	emitter: ParticleEmitter?,
+	fixed: boolean?, -- nubes pegadas a una torre: no dan la vuelta con el campo
 }
 
 local CloudController = {}
@@ -29,6 +30,9 @@ local CloudController = {}
 local FIELD_HALF = 450 -- las celdas se reparten en un cuadrado de 900x900 alrededor del jugador
 local CLUSTER_COUNT = 70
 local FOG_COUNT = 16
+local COLLAR_COUNT = 3 -- nubes alrededor de cada torre, para tapar el pilar a la altura del mar de nubes
+local COLLAR_WIDTH_MIN = 22
+local COLLAR_WIDTH_MAX = 38
 local SMOKE_TEXTURE = "rbxasset://textures/particles/smoke_main.dds"
 
 local localPlayer = Players.LocalPlayer
@@ -92,7 +96,7 @@ local function makeCluster(rng: Random): Cell
 end
 
 -- Una nube a partir de un modelo del Creator Store: se clona, se le sacan los scripts y se varía
-local function makeAssetCluster(rng: Random, template: Instance): Cell
+local function makeAssetCluster(rng: Random, template: Instance, minWidth: number, maxWidth: number): Cell
 	local clone = template:Clone()
 	local model: Model
 	if clone:IsA("Model") then
@@ -123,7 +127,7 @@ local function makeAssetCluster(rng: Random, template: Instance): Cell
 	local boxCFrame, boxSize = model:GetBoundingBox()
 	model.WorldPivot = CFrame.new(boxCFrame.Position)
 	local width = math.max(boxSize.X, boxSize.Z, 0.1)
-	model:ScaleTo(model:GetScale() * rng:NextNumber(40, 90) / width)
+	model:ScaleTo(model:GetScale() * rng:NextNumber(minWidth, maxWidth) / width)
 
 	return {
 		model = model,
@@ -186,6 +190,9 @@ end
 -- Mueve al otro lado del campo las celdas que quedaron lejos del jugador (el campo "da la vuelta")
 local function wrapCells(center: Vector3)
 	for _, cell in cells do
+		if cell.fixed then
+			continue
+		end
 		local dx = cell.offset.X - center.X
 		local dz = cell.offset.Z - center.Z
 		local moved = false
@@ -246,6 +253,84 @@ local function setTower(index: number)
 	end
 end
 
+local templates: { Instance } = {}
+local collars: { [Instance]: { Cell } } = {}
+local collarRng = Random.new()
+
+-- Un cúmulo chico (de modelo si hay, o de esferas)
+local function makeSmallCloud(): Cell
+	if #templates > 0 then
+		local template = templates[collarRng:NextInteger(1, #templates)]
+		local ok, result = pcall(makeAssetCluster, collarRng, template, COLLAR_WIDTH_MIN, COLLAR_WIDTH_MAX)
+		if ok then
+			return result
+		end
+	end
+	local cell = makeCluster(collarRng)
+	cell.model:ScaleTo(0.6)
+	return cell
+end
+
+-- Rodea el pilar de una torre con nubes a la altura del mar de nubes
+local function addCollar(cap: BasePart)
+	if collars[cap] then
+		return
+	end
+	local list = {}
+	local radius = cap.Size.X / 2 + 4
+	local angle0 = collarRng:NextNumber(0, math.pi * 2)
+	for i = 1, COLLAR_COUNT do
+		local angle = angle0 + (i - 1) * (math.pi * 2 / COLLAR_COUNT)
+		local cell = makeSmallCloud()
+		cell.fixed = true
+		cell.offset =
+			Vector3.new(cap.Position.X + math.cos(angle) * radius, 0, cap.Position.Z + math.sin(angle) * radius)
+		cell.model.Parent = folder
+		placeCell(cell)
+		table.insert(cells, cell)
+		table.insert(list, cell)
+	end
+	collars[cap] = list
+	lookDirty = true
+end
+
+local function removeCollar(cap: Instance)
+	local list = collars[cap]
+	if not list then
+		return
+	end
+	collars[cap] = nil
+	for _, cell in list do
+		local i = table.find(cells, cell)
+		if i then
+			table.remove(cells, i)
+		end
+		cell.model:Destroy()
+	end
+end
+
+local function isCap(instance: Instance): boolean
+	return instance:IsA("BasePart") and instance.Name:match("^Tower%d+$") ~= nil
+end
+
+local function watchCourse()
+	local course = workspace:WaitForChild("Course", 30)
+	if not course then
+		return
+	end
+	for _, child in course:GetChildren() do
+		if isCap(child) then
+			addCollar(child :: BasePart)
+		end
+	end
+	course.ChildAdded:Connect(function(child)
+		if isCap(child) then
+			addCollar(child :: BasePart)
+		end
+	end)
+	course.ChildRemoved:Connect(removeCollar)
+end
+
 -- Altura actual del mar de nubes
 function CloudController.getY(): number
 	return currentY
@@ -283,7 +368,6 @@ function CloudController.start()
 	glow.Parent = folder
 
 	-- Modelos de nube propios, si los hay
-	local templates: { Instance } = {}
 	local assets = ReplicatedStorage:WaitForChild("CloudAssets", 3)
 	if assets then
 		for _, child in assets:GetChildren() do
@@ -303,7 +387,7 @@ function CloudController.start()
 		local cell: Cell? = nil
 		if #templates > 0 then
 			local template = templates[rng:NextInteger(1, #templates)]
-			local ok, result = pcall(makeAssetCluster, rng, template)
+			local ok, result = pcall(makeAssetCluster, rng, template, 40, 90)
 			if ok then
 				cell = result
 			else
@@ -333,6 +417,7 @@ function CloudController.start()
 		placeCell(cell)
 	end
 	folder.Parent = workspace
+	task.spawn(watchCourse)
 
 	Remotes.get("RunUpdate").OnClientEvent:Connect(function(data: unknown)
 		if typeof(data) == "table" and typeof(data.tower) == "number" then

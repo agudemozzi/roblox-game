@@ -83,7 +83,7 @@ local function startFalling(root: BasePart, topY: number)
 		startY = root.Position.Y,
 		killY = Fall.killY(topY, currentTower),
 		long = extra >= LONG_FALL_DEPTH,
-		strength = math.clamp(extra / Config.FallExtraDepthMax, 0, 1),
+		strength = math.clamp(extra / Fall.maxExtraDepth(), 0, 1),
 		startSky = EnvironmentController.getShownTower(),
 		cloudGap = root.Position.Y - CloudController.getY(),
 		baseFov = if camera then camera.FieldOfView else 70,

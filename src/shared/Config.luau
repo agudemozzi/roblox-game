@@ -50,8 +50,10 @@ local Config = {
 	CloudDepth = 35, -- las nubes de cada jugador quedan esta cantidad de studs debajo de su torre actual
 	CloudKillMargin = 12, -- perdés si bajás esta cantidad de studs por debajo de tus nubes
 	-- Caída al perder: más larga cuanto más alto (ver Fall.luau)
-	FallExtraDepthMax = 330, -- studs extra de caída a partir de FallFullDepthTower
-	FallFullDepthTower = 100,
+	-- Cada zona del cielo que subiste (una cada FallZoneTowers torres) agrega FallSecondsPerZone de caída
+	FallSecondsPerZone = 1.3,
+	FallZoneTowers = 25,
+	FallFullDepthTower = 100, -- desde el espacio la caída ya no se alarga más
 	FallLostDepth = 14, -- si bajás esto por debajo de tu torre sin tocar nada, ya perdiste: arranca la caída
 	FallTerminalSpeed = 110, -- studs/s: velocidad máxima de caída
 	FallFovBoost = 18, -- grados de campo visual extra al caer desde muy alto

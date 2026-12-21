@@ -10,6 +10,11 @@
         "$path": "assets/models/clouds"
       }
     },
+    "Workspace": {
+      "$properties": {
+        "FallenPartsDestroyHeight": -5000
+      }
+    },
     "ServerScriptService": {
       "Server": {
         "$path": "src/server"
