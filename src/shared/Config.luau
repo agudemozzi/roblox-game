@@ -52,6 +52,7 @@ local Config = {
 	-- Caída al perder: más larga cuanto más alto (ver Fall.luau)
 	-- Cada zona del cielo que subiste (una cada FallZoneTowers torres) agrega FallSecondsPerZone de caída
 	HelmetFromTower = 74, -- al llegar acá (la torre antes de la estratósfera) se pone el casco
+	HelmetCinematicDelay = 1.0, -- segundos: el casco aparece cuando en la cinemática tiene las manos arriba
 	HelmetSizeRatio = 1.7, -- casco propio (assets/models/helmet): tamaño respecto de la cabeza
 	HelmetHeightOffset = 0.05, -- y cuánto más arriba (fracción de su tamaño) queda respecto de la cara
 	-- Giro del casco propio, en grados (probar de a 90: 90, 180, -90)

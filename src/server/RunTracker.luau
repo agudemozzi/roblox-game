@@ -92,7 +92,7 @@ local function accept(player: Player, state: RunState, index: number)
 				state.newBest = true
 			end
 			sendUpdate(player, state, advanced, gained)
-			HelmetService.update(player, state.current)
+			HelmetService.update(player, state.current, Config.HelmetCinematicDelay)
 			if advanced >= Config.AnnounceMinTowers then
 				announceRemote:FireAllClients({ name = player.DisplayName, advanced = advanced, gained = gained })
 			end

@@ -430,3 +430,13 @@ Según el informe anual de Roblox de 2024, **cerca del 80% de los usuarios diari
 
 - `HelmetService` (servidor): al llegar a la torre 74 (`HelmetFromTower`, la anterior a la estratósfera) el personaje recibe un casco de burbuja de vidrio con aro metálico, que aparece creciendo. Si un salto se saltea la 74, se lo pone en la primera torre en la que aterrice después.
 - Es un accesorio en el centro de la cara: se adapta a cualquier avatar. Oculta pelo, sombreros y accesorios de la cara para que no atraviesen el vidrio. Al morir, el personaje nuevo aparece sin casco.
+
+## Fase 2j: cinemáticas
+
+- `CinematicPlayer` (cliente): toma la cámara, pone franjas de cine, se saltea con toque, clic, Espacio o A, bloquea el salto y devuelve la cámara con una transición suave.
+- Gestos procedurales en `PoseAnimator.setLocalGesture`: "helmet" (manos arriba de la cabeza) y "celebrate" (mano en la cintura y puño arriba que bombea).
+- `Cinematics`:
+  1. Intro (solo al entrar, no en modo debug): cae desde 150 studs sobre la torre 0, cámara de costado mirando hacia arriba, golpe con agachada, polvo y temblor, y la cámara se acomoda detrás.
+  2. Casco (al cruzar la torre 74): plano de frente, levanta las manos y el servidor pone el casco con `HelmetCinematicDelay` (1 s) de retraso.
+  3. Quíntuple: la cámara gira alrededor mientras festeja.
+  4. Reentrada (caída larga desde la torre 100+): cámara abajo mirando la cara, fuego y luz delante del casco que crece y se apaga antes de las nubes. Es solo visual en el propio cliente.

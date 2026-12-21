@@ -38,6 +38,8 @@ local PoseAnimator = {}
 local localPlayer = Players.LocalPlayer
 local localCharge = 0
 local localAirborne = false
+local localGesture: string? = nil -- gesto de cinemática del jugador local ("helmet", "celebrate")
+local gestureStart = 0
 
 local rigs: { [Model]: Rig } = setmetatable({}, { __mode = "k" }) :: any
 local retryAt: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
@@ -279,6 +281,51 @@ local function applyPose(rig: Rig, amount: number, wind: number, phase: number, 
 	end
 end
 
+local function smooth(x: number): number
+	local t = math.clamp(x, 0, 1)
+	return t * t * (3 - 2 * t)
+end
+
+-- Gestos de las cinemáticas: pisan brazos (y cintura) encima de la pose de base.
+-- Ángulo positivo en X = el brazo sube por adelante. Brazos: índice 1 = izquierdo, 2 = derecho.
+local function applyGesture(rig: Rig, name: string, t: number)
+	local sign = Config.CrouchBendSign
+	if name == "helmet" then
+		-- Sube los dos brazos por arriba de la cabeza, los sostiene (ahí aparece el casco) y los baja
+		local up = smooth(t / 0.5) * (1 - smooth((t - 1.4) / 0.5))
+		local raise = math.rad(165) * up
+		local bend = math.rad(70) * up
+		for i, motor in rig.shoulders do
+			local inward = if i == 1 then 1 else -1
+			setTransform(motor, CFrame.Angles(sign * raise, 0, inward * math.rad(12) * up))
+		end
+		for _, motor in rig.elbows do
+			setTransform(motor, CFrame.Angles(sign * bend, 0, 0))
+		end
+	elseif name == "celebrate" then
+		-- Canchero: mano izquierda en la cintura, puño derecho arriba que bombea tres veces
+		local inOut = smooth(t / 0.3) * (1 - smooth((t - 2.1) / 0.3))
+		local pump = 0.5 + 0.5 * math.cos(math.clamp(t - 0.3, 0, 1.8) * math.pi * 2 / 0.6)
+		for i, motor in rig.shoulders do
+			if i == 1 then
+				setTransform(motor, CFrame.Angles(sign * math.rad(-15), 0, math.rad(-35)):Lerp(CFrame.new(), 1 - inOut))
+			else
+				local raise = math.rad(150 + 20 * pump)
+				setTransform(motor, CFrame.new():Lerp(CFrame.Angles(sign * raise, 0, math.rad(-10)), inOut))
+			end
+		end
+		for i, motor in rig.elbows do
+			local bend = if i == 1 then math.rad(95) else math.rad(15 + 75 * (1 - pump))
+			setTransform(motor, CFrame.new():Lerp(CFrame.Angles(sign * bend, 0, 0), inOut))
+		end
+		if rig.waist then
+			-- Se echa un poco para atrás y se balancea
+			local sway = math.sin(t * 5) * 0.08
+			setTransform(rig.waist, CFrame.new():Lerp(CFrame.Angles(-sign * 0.12, sway, 0), inOut))
+		end
+	end
+end
+
 local function targetCharge(player: Player, character: Model): number
 	if player == localPlayer then
 		return localCharge
@@ -334,10 +381,14 @@ local function onStep(dt: number)
 		end
 		windPhase[character] = phase
 
-		if current > 0.001 or wind > 0.001 then
+		local gesture = if player == localPlayer then localGesture else nil
+		if current > 0.001 or wind > 0.001 or gesture then
 			local rig = getRig(character, now)
 			if rig then
 				applyPose(rig, current, wind, phase, now)
+				if gesture then
+					applyGesture(rig, gesture, now - gestureStart)
+				end
 				posed[character] = true
 			end
 		elseif posed[character] then
@@ -358,6 +409,12 @@ end
 -- Si el jugador local está en el aire (salto o caída)
 function PoseAnimator.setLocalAirborne(airborne: boolean)
 	localAirborne = airborne
+end
+
+-- Gesto de cinemática del jugador local (nil = ninguno). El tiempo arranca al llamarla.
+function PoseAnimator.setLocalGesture(name: string?)
+	localGesture = name
+	gestureStart = os.clock()
 end
 
 function PoseAnimator.start()

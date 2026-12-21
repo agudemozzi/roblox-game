@@ -17,6 +17,7 @@ local TweenService = game:GetService("TweenService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Fall = require(ReplicatedStorage.Shared.Fall)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Cinematics = require(script.Parent.Cinematics)
 local CloudController = require(script.Parent.CloudController)
 local EnvironmentController = require(script.Parent.EnvironmentController)
 
@@ -36,6 +37,7 @@ type FallState = {
 	cloudGap: number, -- distancia inicial entre el jugador y las nubes
 	baseFov: number,
 	flashed: boolean,
+	progress: number, -- 0 a 1: cuánto de la caída ya pasó
 }
 
 local localPlayer = Players.LocalPlayer
@@ -91,7 +93,18 @@ local function startFalling(root: BasePart, humanoid: Humanoid, topY: number)
 		cloudGap = root.Position.Y - CloudController.getY(),
 		baseFov = if camera then camera.FieldOfView else 70,
 		flashed = false,
+		progress = 0,
 	}
+	local state = falling :: FallState
+	if state.long and currentTower >= Config.FloatingFromTower then
+		-- Desde el espacio: cinemática de reentrada (fuego delante del casco)
+		Cinematics.playReentry(function(): number
+			if falling ~= state then
+				return 1
+			end
+			return state.progress
+		end)
+	end
 end
 
 local function update(dt: number)
@@ -131,6 +144,7 @@ local function update(dt: number)
 
 	local y = root.Position.Y
 	local progress = math.clamp((state.startY - y) / math.max(state.startY - state.killY, 1), 0, 1)
+	state.progress = progress
 
 	if state.long then
 		EnvironmentController.setOverride(state.startSky * math.max(0, 1 - progress / SKY_DONE_AT))

@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local JumpPhysics = require(ReplicatedStorage.Shared.JumpPhysics)
+local CinematicPlayer = require(script.Parent.CinematicPlayer)
 local FallController = require(script.Parent.FallController)
 local PoseAnimator = require(script.Parent.PoseAnimator)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -86,7 +87,7 @@ end
 
 local function startCharge()
 	local hum, hrp = humanoid, root
-	if state ~= "Idle" or not hum or not hrp or hum.Health <= 0 then
+	if state ~= "Idle" or not hum or not hrp or hum.Health <= 0 or CinematicPlayer.isPlaying() then
 		return
 	end
 	if not isGrounded(hum) then

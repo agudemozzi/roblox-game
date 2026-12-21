@@ -189,11 +189,7 @@ local function hideHeadAccessories(character: Model)
 	end
 end
 
--- Se llama cada vez que cambia la torre del jugador
-function HelmetService.update(player: Player, tower: number)
-	if tower < Config.HelmetFromTower then
-		return
-	end
+local function putOn(player: Player)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local head = character and character:FindFirstChild("Head")
@@ -244,6 +240,24 @@ function HelmetService.update(player: Player, tower: number)
 			part.Size = full * 0.2
 			TweenService:Create(part, info, { Size = full }):Play()
 		end
+	end
+end
+
+-- Se llama cada vez que cambia la torre del jugador. Con `delay`, el casco aparece unos instantes
+-- después: es el momento de la cinemática en que el personaje tiene las manos arriba.
+function HelmetService.update(player: Player, tower: number, delay: number?)
+	if tower < Config.HelmetFromTower then
+		return
+	end
+	local character = player.Character
+	if delay and delay > 0 then
+		task.delay(delay, function()
+			if player.Character == character then
+				putOn(player)
+			end
+		end)
+	else
+		putOn(player)
 	end
 end
 
