@@ -10,3 +10,7 @@ sourcemap.json
 # Sistema
 .DS_Store
 Thumbs.db
+
+# Excepción: los modelos de nube sí se guardan en el repo
+!assets/models/**/*.rbxm
+!assets/models/**/*.rbxmx
