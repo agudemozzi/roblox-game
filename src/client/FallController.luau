@@ -76,7 +76,10 @@ local function stopFalling()
 	end
 end
 
-local function startFalling(root: BasePart, topY: number)
+local function startFalling(root: BasePart, humanoid: Humanoid, topY: number)
+	-- Ya perdió: el input deja de mover y girar al personaje (al reaparecer se crea uno nuevo)
+	humanoid.WalkSpeed = 0
+	humanoid.AutoRotate = false
 	local extra = Fall.extraDepth(currentTower)
 	local camera = workspace.CurrentCamera
 	falling = {
@@ -103,7 +106,7 @@ local function update(dt: number)
 	if not state then
 		local topY = towerTopY(currentTower)
 		if topY and humanoid.FloorMaterial == Enum.Material.Air and root.Position.Y < topY - Config.FallLostDepth then
-			startFalling(root, topY)
+			startFalling(root, humanoid, topY)
 			state = falling
 		end
 		if not state then
