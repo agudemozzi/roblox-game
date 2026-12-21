@@ -145,6 +145,11 @@ local function update(dt: number)
 	end
 end
 
+-- ¿Ya perdió y está cayendo? (JumpController deja de empujar el salto)
+function FallController.isFalling(): boolean
+	return falling ~= nil
+end
+
 function FallController.start()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "FallFlash"

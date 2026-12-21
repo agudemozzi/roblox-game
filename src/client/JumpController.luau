@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local JumpPhysics = require(ReplicatedStorage.Shared.JumpPhysics)
+local FallController = require(script.Parent.FallController)
 local PoseAnimator = require(script.Parent.PoseAnimator)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
@@ -223,6 +224,11 @@ local function onHeartbeat(dt: number)
 			if (flatten(current) - lastSetHorizontal).Magnitude > COLLISION_SPEED_DIFF then
 				collided = true
 			end
+		end
+
+		if not collided and FallController.isFalling() then
+			-- Ya perdió: dejamos de empujar el salto y FallController frena el avance (cae derecho)
+			collided = true
 		end
 
 		if not collided then
