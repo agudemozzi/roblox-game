@@ -51,6 +51,7 @@ local Config = {
 	CloudKillMargin = 12, -- perdés si bajás esta cantidad de studs por debajo de tus nubes
 	-- Caída al perder: más larga cuanto más alto (ver Fall.luau)
 	-- Cada zona del cielo que subiste (una cada FallZoneTowers torres) agrega FallSecondsPerZone de caída
+	FloatingFromTower = 100, -- desde acá (el espacio) las torres no tienen pilar: son rocas flotantes
 	FallSecondsPerZone = 1.3,
 	FallZoneTowers = 25,
 	FallFullDepthTower = 100, -- desde el espacio la caída ya no se alarga más

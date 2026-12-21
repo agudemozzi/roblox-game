@@ -310,7 +310,10 @@ local function removeCollar(cap: Instance)
 end
 
 local function isCap(instance: Instance): boolean
-	return instance:IsA("BasePart") and instance.Name:match("^Tower%d+$") ~= nil
+	-- Las torres flotantes (en el espacio) no llevan nubes alrededor
+	return instance:IsA("BasePart")
+		and instance.Name:match("^Tower%d+$") ~= nil
+		and instance:GetAttribute("Floating") ~= true
 end
 
 local function watchCourse()

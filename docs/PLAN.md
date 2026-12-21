@@ -417,3 +417,4 @@ Según el informe anual de Roblox de 2024, **cerca del 80% de los usuarios diari
 - Cada torre lleva 3 nubes chicas alrededor del pilar, a la altura del mar de nubes (solo en el cliente).
 - La caída se calcula por zonas: 1,3 s por cada zona del cielo subida (una cada 25 torres), a 110 studs/s. Desde el espacio son unos 5,5 s.
 - `Workspace.FallenPartsDestroyHeight = -5000` (en default.project.json), para que Roblox no borre al personaje en caídas hondas.
+- Desde la torre 100 (`FloatingFromTower`, el espacio) las torres ya no tienen pilar: son una roca flotante de tres escalones que se afina hacia abajo, sin nubes alrededor. Las de abajo siguen con el pilar largo que se pierde en las nubes.
