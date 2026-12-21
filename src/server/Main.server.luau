@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Fall = require(ReplicatedStorage.Shared.Fall)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local CourseService = require(script.Parent.CourseService)
 local RunTracker = require(script.Parent.RunTracker)
@@ -61,8 +62,8 @@ poseRemote.OnServerEvent:Connect(function(player: Player, pose: unknown)
 	end
 end)
 
--- Si alguien cae dentro de sus nubes, pierde. Las nubes de cada jugador están CloudDepth
--- debajo de su torre actual, así que el límite depende de la torre. Se revisa en el servidor.
+-- Si alguien cae debajo de sus nubes, pierde. El límite depende de la torre actual: cuanto más alto,
+-- más larga es la caída (ver Fall.luau). Se revisa en el servidor.
 task.spawn(function()
 	while true do
 		task.wait(0.1)
@@ -72,7 +73,7 @@ task.spawn(function()
 			local root = character and character:FindFirstChild("HumanoidRootPart")
 			local tower = CourseService.getTower(RunTracker.getCurrentTower(player))
 			if humanoid and root and root:IsA("BasePart") and tower and humanoid.Health > 0 then
-				local killY = tower.center.Y - Config.CloudDepth - Config.CloudKillMargin
+				local killY = Fall.killY(tower.center.Y, tower.index)
 				if root.Position.Y < killY then
 					humanoid.Health = 0
 				end

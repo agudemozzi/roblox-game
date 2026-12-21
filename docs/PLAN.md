@@ -403,3 +403,10 @@ Según el informe anual de Roblox de 2024, **cerca del 80% de los usuarios diari
 - Se sacó el "tic" al sumar una torre normal: solo suenan los bonus.
 - Bug del bonus acumulado: con saltitos rápidos de a una torre, el servidor a veces no llegaba a confirmar un aterrizaje antes del siguiente y lo contaba como salto doble, triple, etc. Ahora cada salto informado guarda de qué torre despegó y se puntúa por separado (1 + 1 + 1), aunque se confirmen todos juntos.
 - Distancias más variadas: el hueco entre bordes se sortea entre `MinEdgeGap` y una fracción del alcance real (45% al principio, 85% desde la torre 60), y se vuelve a sortear si queda parecido al anterior. Verificado: 300 semillas × 500 torres, todas alcanzables y sin superposiciones.
+
+## Fase 2f: caída larga al perder
+
+- Antes se perdía apenas 47 studs debajo de la torre, así que desde el espacio se pasaba de golpe a la torre 0 de día.
+- Ahora la caída es más profunda cuanto más alto estás (`Fall.luau`: hasta 330 studs extra desde la torre 100, unos 3,5 s con velocidad tope de 110 studs/s). El servidor usa el mismo cálculo para saber cuándo matar.
+- Efectos durante la caída (`FallController`): el cielo baja de zona en zona hasta el día, el mar de nubes se acerca desde abajo y se lo atraviesa, se abre el campo visual, pasan líneas de viento y al entrar en las nubes la pantalla se pone blanca hasta reaparecer.
+- Pendiente: un sonido de viento (hace falta subir un audio).

@@ -49,6 +49,12 @@ local Config = {
 	TowerTopY = 30,
 	CloudDepth = 35, -- las nubes de cada jugador quedan esta cantidad de studs debajo de su torre actual
 	CloudKillMargin = 12, -- perdés si bajás esta cantidad de studs por debajo de tus nubes
+	-- Caída al perder: más larga cuanto más alto (ver Fall.luau)
+	FallExtraDepthMax = 330, -- studs extra de caída a partir de FallFullDepthTower
+	FallFullDepthTower = 100,
+	FallLostDepth = 14, -- si bajás esto por debajo de tu torre sin tocar nada, ya perdiste: arranca la caída
+	FallTerminalSpeed = 110, -- studs/s: velocidad máxima de caída
+	FallFovBoost = 18, -- grados de campo visual extra al caer desde muy alto
 	CloudParticleRate = 0.6, -- partículas por segundo de cada emisor de niebla (bajar si el celular anda lento)
 
 	-- Sonidos: IDs de Roblox ("rbxassetid://123..."). Vacío = sin sonido.

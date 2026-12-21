@@ -129,6 +129,7 @@ local EnvironmentController = {}
 local targetTower = 0
 local shownTower = 0 -- avanza suave hacia targetTower
 local lastZone = 1
+local override: number? = nil -- durante la caída, FallController decide qué cielo se ve
 
 local atmosphere: Atmosphere
 local sky: Sky
@@ -210,6 +211,20 @@ local function setTarget(tower: number)
 	lastZone = zone
 end
 
+-- Cielo que se está mostrando, medido en torres (puede tener decimales)
+function EnvironmentController.getShownTower(): number
+	return shownTower
+end
+
+-- La usa FallController: muestra el cielo de esa "torre" sin suavizado (nil = volver a lo normal)
+function EnvironmentController.setOverride(tower: number?)
+	override = tower
+	if tower then
+		shownTower = tower
+		apply(tower)
+	end
+end
+
 function EnvironmentController.start()
 	atmosphere = findOrCreate("Atmosphere")
 	sky = findOrCreate("Sky")
@@ -244,7 +259,7 @@ function EnvironmentController.start()
 	end)
 
 	RunService.Heartbeat:Connect(function(dt: number)
-		if math.abs(shownTower - targetTower) < 0.01 then
+		if override or math.abs(shownTower - targetTower) < 0.01 then
 			return
 		end
 		-- Hacia adelante cambia de a poco; al perder vuelve rápido al día

@@ -45,6 +45,7 @@ local visibility = 1
 local lookDirty = true
 local lastLookUpdate = 0
 local lastWrap = 0
+local overrideY: number? = nil -- durante la caída larga, FallController mueve las nubes
 
 local function cloudPart(shape: Enum.PartType, size: Vector3): Part
 	local part = Instance.new("Part")
@@ -245,6 +246,16 @@ local function setTower(index: number)
 	end
 end
 
+-- Altura actual del mar de nubes
+function CloudController.getY(): number
+	return currentY
+end
+
+-- La usa FallController durante la caída: fija la altura de las nubes (nil = volver a seguir la torre)
+function CloudController.setOverrideY(y: number?)
+	overrideY = y
+end
+
 -- La llama EnvironmentController con el color, la visibilidad (0 a 1) y el brillo propio (0 a 1)
 function CloudController.setLook(color: Color3, newVisibility: number, newGlow: number)
 	if
@@ -338,7 +349,16 @@ function CloudController.start()
 		local center = if root and root:IsA("BasePart") then root.Position else Vector3.zero
 
 		local now = os.clock()
-		if math.abs(currentY - targetY) > 0.05 then
+		local wantedY = overrideY
+		if wantedY then
+			-- Caída: la altura la manda FallController, sin suavizado
+			if math.abs(currentY - wantedY) > 0.05 then
+				currentY = wantedY
+				for _, cell in cells do
+					placeCell(cell)
+				end
+			end
+		elseif math.abs(currentY - targetY) > 0.05 then
 			currentY += (targetY - currentY) * math.min(1, dt * 1.5)
 			for _, cell in cells do
 				placeCell(cell)
