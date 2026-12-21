@@ -16,7 +16,12 @@ type RunState = {
 	points: number, -- puntos de esta partida
 	best: number, -- récord de puntos de la sesión
 	newBest: boolean, -- ¿esta partida ya superó el récord?
+	reported: number, -- última torre que informó el cliente (puede no estar validada todavía)
+	pending: { Hop }, -- saltos informados que esperan validación, en orden
 }
+
+-- Un salto informado por el cliente: de qué torre a qué torre
+type Hop = { from: number, to: number }
 
 local RunTracker = {}
 
@@ -71,18 +76,25 @@ local function checkPosition(player: Player, index: number): string?
 	return nil
 end
 
+-- Cada salto se puntúa por lo que avanzó desde la torre donde despegó, no desde la última validada.
+-- Así, varios saltitos seguidos de a una torre suman 1 + 1 + 1 aunque el servidor los confirme todos juntos.
 local function accept(player: Player, state: RunState, index: number)
-	local advanced = index - state.current
-	local gained = advanced * advanced
-	state.current = index
-	state.points += gained
-	if state.points > state.best then
-		state.best = state.points
-		state.newBest = true
-	end
-	sendUpdate(player, state, advanced, gained)
-	if advanced >= Config.AnnounceMinTowers then
-		announceRemote:FireAllClients({ name = player.DisplayName, advanced = advanced, gained = gained })
+	while #state.pending > 0 and state.pending[1].to <= index do
+		local hop = table.remove(state.pending, 1) :: Hop
+		local advanced = hop.to - math.max(hop.from, state.current)
+		if advanced > 0 then
+			local gained = advanced * advanced
+			state.current = hop.to
+			state.points += gained
+			if state.points > state.best then
+				state.best = state.points
+				state.newBest = true
+			end
+			sendUpdate(player, state, advanced, gained)
+			if advanced >= Config.AnnounceMinTowers then
+				announceRemote:FireAllClients({ name = player.DisplayName, advanced = advanced, gained = gained })
+			end
+		end
 	end
 	syncCourse()
 end
@@ -92,9 +104,12 @@ local function onLanded(player: Player, index: unknown)
 	if not state or typeof(index) ~= "number" or index % 1 ~= 0 then
 		return
 	end
-	if index <= state.current or index > state.current + Config.MaxSkip then
+	local from = math.max(state.reported, state.current)
+	if index <= from or index > from + Config.MaxSkip then
 		return
 	end
+	state.reported = index
+	table.insert(state.pending, { from = from, to = index })
 
 	-- Revisamos varias veces: el servidor ve la posición del jugador con unas décimas de retraso
 	task.spawn(function()
@@ -129,6 +144,8 @@ local function onDied(player: Player)
 	state.current = 0
 	state.points = 0
 	state.newBest = false
+	state.reported = 0
+	table.clear(state.pending)
 	syncCourse()
 end
 
@@ -161,6 +178,8 @@ local function onCharacterAdded(player: Player, character: Model)
 			if tower and character.Parent and states[player] == state then
 				character:PivotTo(CFrame.new(tower.center + Vector3.new(0, 4, 0)))
 				state.current = startTower
+				state.reported = startTower
+				table.clear(state.pending)
 				syncCourse()
 				sendUpdate(player, state, 0, 0)
 				print(`[Run] debug: {player.Name} arranca en la torre {startTower}`)
@@ -187,7 +206,7 @@ function RunTracker.start()
 	landedRemote.OnServerEvent:Connect(onLanded)
 
 	local function onPlayerAdded(player: Player)
-		states[player] = { current = 0, points = 0, best = 0, newBest = false }
+		states[player] = { current = 0, points = 0, best = 0, newBest = false, reported = 0, pending = {} }
 		player.CharacterAdded:Connect(function(character)
 			onCharacterAdded(player, character)
 		end)

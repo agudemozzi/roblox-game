@@ -59,7 +59,6 @@ local Config = {
 		[4] = "rbxassetid://79327552976744",
 		[5] = "rbxassetid://124515717174471",
 	} :: { [number]: string },
-	LandSoundId = "rbxassetid://114320280070137", -- tic suave al sumar un punto normal
 
 	-- Puntos
 	MaxSkip = 5, -- máximo de torres que cuenta un solo salto
@@ -79,10 +78,10 @@ local Config = {
 	MaxHeadingDegrees = 60, -- cuánto se puede desviar el recorrido respecto de la dirección inicial
 
 	-- Dificultad: valores en la torre 0 (Easy) y en DifficultyMaxTower (Hard)
-	DistMinEasy = 14, -- distancia entre centros, en studs
-	DistMaxEasy = 22,
-	DistMinHard = 22,
-	DistMaxHard = 48,
+	-- Hueco entre bordes: va de MinEdgeGap a esta fracción del alcance máximo (que depende del desnivel)
+	GapMaxEasy = 0.45,
+	GapMaxHard = 0.85, -- no puede pasar de ReachFraction
+	GapVariety = 0.3, -- cada hueco difiere del anterior al menos en esta fracción del rango posible
 	HeightMinEasy = -2, -- desnivel respecto de la torre anterior, en studs
 	HeightMaxEasy = 2,
 	HeightMinHard = -12,

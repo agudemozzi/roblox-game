@@ -83,7 +83,7 @@ Los sonidos del juego están en `assets/sounds` (marimba: `bonus_2` a `bonus_5` 
 
 1. En Studio: **Window → Asset Manager → Bulk Import** y elegí los 5 archivos `.ogg`.
 2. Click derecho en cada audio → **Copy Asset ID**.
-3. Pegalos en `src/shared/Config.luau`, en `BonusSoundIds` y `LandSoundId`, con el formato `"rbxassetid://123456789"`.
+3. Pegalos en `src/shared/Config.luau`, en `BonusSoundIds`, con el formato `"rbxassetid://123456789"`.
 
 ## Nubes
 

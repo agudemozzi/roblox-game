@@ -281,7 +281,7 @@ Es el comportamiento esperado: la física es determinista y cargar a fondo siemp
 **1. Sonido de recompensa**
 - Se reemplaza el "ping" por **campanitas propias**, generadas para este juego: un arpegio mayor que sube (do-mi-sol-do…) con timbre de campana y un acorde final. **Cuantas más torres saltaste, más notas tiene**, y con 3 o más se le suman destellos. Así el sonido escala igual que el premio.
 - Archivos: `assets/sounds/bonus_2.ogg` … `bonus_5.ogg`. Para usarlos, Agustín los sube una vez a Roblox (Studio → Window → Asset Manager → Bulk Import, o en create.roblox.com → Development Items → Audio) y pega los IDs en `Config.BonusSoundIds`. Mientras no haya IDs, no suena nada (no se usa el ping).
-- Además, cada aterrizaje normal (+1) hace un "tic" muy suave y corto, para que sumar un punto también se sienta. Se configura con `Config.LandSoundId`, opcional.
+- ~~Tic al sumar un punto normal~~: se sacó (Fase 2e), solo suenan los bonus.
 - Si las campanitas no gustan, la alternativa es elegir sonidos del Creator Store (Toolbox → Audio, buscar "reward", "level up" o "chime", filtrando por los subidos por Roblox para que no haya problemas de permisos) y pegar esos IDs en el mismo lugar.
 
 **2. Molinete hacia adelante, los dos brazos juntos**
@@ -397,3 +397,9 @@ Según el informe anual de Roblox de 2024, **cerca del 80% de los usuarios diari
 4. **Recorrido:** compartido entre todos los jugadores del servidor.
 5. **Caminar y control en el aire:** sí, con velocidad reducida en la torre y control limitado en el aire.
 6. **Plataformas:** la experiencia tiene que ser particularmente buena en celular y PC. La consola también se soporta y se prueba, pero con un nivel de pulido menor.
+
+## Fase 2e (ajustes)
+
+- Se sacó el "tic" al sumar una torre normal: solo suenan los bonus.
+- Bug del bonus acumulado: con saltitos rápidos de a una torre, el servidor a veces no llegaba a confirmar un aterrizaje antes del siguiente y lo contaba como salto doble, triple, etc. Ahora cada salto informado guarda de qué torre despegó y se puntúa por separado (1 + 1 + 1), aunque se confirmen todos juntos.
+- Distancias más variadas: el hueco entre bordes se sortea entre `MinEdgeGap` y una fracción del alcance real (45% al principio, 85% desde la torre 60), y se vuelve a sortear si queda parecido al anterior. Verificado: 300 semillas × 500 torres, todas alcanzables y sin superposiciones.

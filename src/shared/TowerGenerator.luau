@@ -10,6 +10,7 @@ export type TowerData = {
 	center: Vector3, -- centro de la tapa (la superficie donde se aterriza)
 	side: number, -- lado de la tapa (cuadrada)
 	heading: number, -- dirección del recorrido en radianes (0 = hacia +Z)
+	gap: number, -- hueco entre el borde de la torre anterior y el de esta, en studs
 }
 
 local TowerGenerator = {}
@@ -33,6 +34,7 @@ function TowerGenerator.first(): TowerData
 		center = Vector3.new(0, Config.TowerTopY, 0),
 		side = Config.StartTowerSide,
 		heading = 0,
+		gap = 0,
 	}
 end
 
@@ -63,32 +65,33 @@ function TowerGenerator.nextTower(rng: Random, index: number, prev: TowerData): 
 	end
 	local reach: number = range
 
-	-- Distancia y tamaño
-	local rawDistance =
-		rng:NextNumber(lerp(Config.DistMinEasy, Config.DistMinHard, d), lerp(Config.DistMaxEasy, Config.DistMaxHard, d))
+	-- Hueco entre bordes: se sortea entre el mínimo y una fracción del alcance que crece con la dificultad.
+	-- Para que no se repita, se vuelve a sortear si queda muy parecido al hueco anterior.
+	local minGap = Config.MinEdgeGap
+	local maxGap =
+		math.max(minGap, math.min(lerp(Config.GapMaxEasy, Config.GapMaxHard, d), Config.ReachFraction) * reach)
+	local minChange = Config.GapVariety * (maxGap - minGap)
+	local gap = rng:NextNumber(minGap, maxGap)
+	for _ = 1, 4 do
+		if index == 1 or math.abs(gap - prev.gap) >= minChange then
+			break
+		end
+		gap = rng:NextNumber(minGap, maxGap)
+	end
+
 	local side = lerp(Config.SideEasy, Config.SideHard, d)
-
-	local function place(towerSide: number): (number, number)
-		local radii = boxRadius(prev.side, dir) + boxRadius(towerSide, dir)
-		local minDistance = radii + Config.MinEdgeGap
-		local maxDistance = math.max(minDistance, Config.ReachFraction * reach + radii)
-		local distance = math.clamp(rawDistance, minDistance, maxDistance)
-		return distance, distance - radii
-	end
-
-	local distance, gap = place(side)
-	local safeSide = Config.StumbleDistance + 2
-	if gap > Config.StumbleSafeFraction * reach and side < safeSide then
+	if gap > Config.StumbleSafeFraction * reach then
 		-- Hace falta casi carga máxima, que trastabilla: la tapa tiene que dar lugar para eso
-		side = safeSide
-		distance = place(side)
+		side = math.max(side, Config.StumbleDistance + 2)
 	end
+	local distance = boxRadius(prev.side, dir) + boxRadius(side, dir) + gap
 
 	return {
 		index = index,
 		center = Vector3.new(prev.center.X, topY, prev.center.Z) + dir * distance,
 		side = side,
 		heading = heading,
+		gap = gap,
 	}
 end
 

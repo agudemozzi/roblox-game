@@ -203,9 +203,6 @@ function HudController.start()
 		if advanced >= 1 then
 			popScore()
 		end
-		if advanced == 1 then
-			playSound(Config.LandSoundId, 0.35)
-		end
 		if advanced >= 2 then
 			showBonus(advanced, readNumber(data, "gained"))
 		end
