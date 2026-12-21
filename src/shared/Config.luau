@@ -54,7 +54,10 @@ local Config = {
 	HelmetFromTower = 74, -- al llegar acá (la torre antes de la estratósfera) se pone el casco
 	HelmetSizeRatio = 1.7, -- casco propio (assets/models/helmet): tamaño respecto de la cabeza
 	HelmetHeightOffset = 0.05, -- y cuánto más arriba (fracción de su tamaño) queda respecto de la cara
-	HelmetYaw = 0, -- grados: girarlo si el visor queda mirando para otro lado (probar 90, 180, -90)
+	-- Giro del casco propio, en grados (probar de a 90: 90, 180, -90)
+	HelmetPitch = 0, -- hacia adelante/atrás (si queda boca arriba o mirando al cielo)
+	HelmetYaw = 0, -- hacia los costados (si el visor mira para otro lado)
+	HelmetRoll = 180, -- de costado (si queda de cabeza o inclinado a un lado)
 	FloatingFromTower = 100, -- desde acá (el espacio) las torres no tienen pilar: son rocas flotantes
 	FallSecondsPerZone = 1.3,
 	FallZoneTowers = 25,

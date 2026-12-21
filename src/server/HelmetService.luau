@@ -151,7 +151,10 @@ local function makeHelmetFromAsset(template: Instance, head: BasePart): Accessor
 	local attachment = Instance.new("Attachment")
 	attachment.Name = "FaceCenterAttachment"
 	local point = boxCFrame.Position + Vector3.new(0, -Config.HelmetHeightOffset * target, 0)
-	attachment.CFrame = handle.CFrame:ToObjectSpace(CFrame.new(point) * CFrame.Angles(0, math.rad(Config.HelmetYaw), 0))
+	attachment.CFrame = handle.CFrame:ToObjectSpace(
+		CFrame.new(point)
+			* CFrame.Angles(math.rad(Config.HelmetPitch), math.rad(Config.HelmetYaw), math.rad(Config.HelmetRoll))
+	)
 	attachment.Parent = handle
 	model:Destroy()
 	return accessory
