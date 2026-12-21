@@ -418,3 +418,10 @@ Según el informe anual de Roblox de 2024, **cerca del 80% de los usuarios diari
 - La caída se calcula por zonas: 1,3 s por cada zona del cielo subida (una cada 25 torres), a 110 studs/s. Desde el espacio son unos 5,5 s.
 - `Workspace.FallenPartsDestroyHeight = -5000` (en default.project.json), para que Roblox no borre al personaje en caídas hondas.
 - Desde la torre 100 (`FloatingFromTower`, el espacio) las torres ya no tienen pilar: son una roca flotante de tres escalones que se afina hacia abajo, sin nubes alrededor. Las de abajo siguen con el pilar largo que se pierde en las nubes.
+
+## Fase 2h: aspecto de las torres
+
+- Nuevo `TowerStyle` (servidor): la tapa sigue igual (cuadrada, plana, es lo que se pisa y valida el servidor); todo lo demás es decoración sin colisión ni rayos.
+- Cada torre: tapa con material del tema, borde que asoma apenas, capa de tierra, pilar de piedra y 8 a 12 rocas giradas al azar medio hundidas en los costados (hasta 45 studs debajo de la tapa).
+- Temas por zona (cada 25 torres, mezclados ±3 cerca del cambio): día (pasto y piedra), atardecer (pasto seco y arenisca), anochecer (nieve y pizarra), estratósfera (hielo y basalto), espacio (roca flotante con cristales de neón).
+- Cada torre usa su propia semilla: si se borra y vuelve a crearse, queda igual.
