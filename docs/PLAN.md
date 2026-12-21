@@ -425,3 +425,8 @@ Según el informe anual de Roblox de 2024, **cerca del 80% de los usuarios diari
 - Cada torre: tapa con material del tema, borde que asoma apenas, capa de tierra, pilar de piedra y 8 a 12 rocas giradas al azar medio hundidas en los costados (hasta 45 studs debajo de la tapa).
 - Temas por zona (cada 25 torres, mezclados ±3 cerca del cambio): día (pasto y piedra), atardecer (pasto seco y arenisca), anochecer (nieve y pizarra), estratósfera (hielo y basalto), espacio (roca flotante con cristales de neón).
 - Cada torre usa su propia semilla: si se borra y vuelve a crearse, queda igual.
+
+## Fase 2i: casco de astronauta
+
+- `HelmetService` (servidor): al llegar a la torre 74 (`HelmetFromTower`, la anterior a la estratósfera) el personaje recibe un casco de burbuja de vidrio con aro metálico, que aparece creciendo. Si un salto se saltea la 74, se lo pone en la primera torre en la que aterrice después.
+- Es un accesorio en el centro de la cara: se adapta a cualquier avatar. Oculta pelo, sombreros y accesorios de la cara para que no atraviesen el vidrio. Al morir, el personaje nuevo aparece sin casco.

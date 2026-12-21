@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local CourseService = require(script.Parent.CourseService)
+local HelmetService = require(script.Parent.HelmetService)
 
 type RunState = {
 	current: number, -- torre donde está (la más lejana alcanzada en esta partida)
@@ -91,6 +92,7 @@ local function accept(player: Player, state: RunState, index: number)
 				state.newBest = true
 			end
 			sendUpdate(player, state, advanced, gained)
+			HelmetService.update(player, state.current)
 			if advanced >= Config.AnnounceMinTowers then
 				announceRemote:FireAllClients({ name = player.DisplayName, advanced = advanced, gained = gained })
 			end
@@ -182,6 +184,7 @@ local function onCharacterAdded(player: Player, character: Model)
 				table.clear(state.pending)
 				syncCourse()
 				sendUpdate(player, state, 0, 0)
+				HelmetService.update(player, startTower)
 				print(`[Run] debug: {player.Name} arranca en la torre {startTower}`)
 			end
 		end)
