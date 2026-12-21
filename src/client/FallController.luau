@@ -114,6 +114,15 @@ local function update(dt: number)
 		end
 	end
 
+	-- Raro, pero posible: cayó sobre una torre vieja más baja. No perdió: se cancela la caída.
+	if humanoid.FloorMaterial ~= Enum.Material.Air then
+		stopFalling()
+		hideFlash()
+		humanoid.WalkSpeed = Config.WalkSpeed
+		humanoid.AutoRotate = true
+		return
+	end
+
 	-- Tope de velocidad de caída y se va frenando el avance horizontal (cae casi derecho)
 	local velocity = root.AssemblyLinearVelocity
 	local keep = 1 - math.min(1, dt * 1.5)
