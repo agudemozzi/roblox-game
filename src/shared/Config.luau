@@ -52,6 +52,9 @@ local Config = {
 	-- Caída al perder: más larga cuanto más alto (ver Fall.luau)
 	-- Cada zona del cielo que subiste (una cada FallZoneTowers torres) agrega FallSecondsPerZone de caída
 	HelmetFromTower = 74, -- al llegar acá (la torre antes de la estratósfera) se pone el casco
+	HelmetSizeRatio = 1.7, -- casco propio (assets/models/helmet): tamaño respecto de la cabeza
+	HelmetHeightOffset = 0.05, -- y cuánto más arriba (fracción de su tamaño) queda respecto de la cara
+	HelmetYaw = 0, -- grados: girarlo si el visor queda mirando para otro lado (probar 90, 180, -90)
 	FloatingFromTower = 100, -- desde acá (el espacio) las torres no tienen pilar: son rocas flotantes
 	FallSecondsPerZone = 1.3,
 	FallZoneTowers = 25,
