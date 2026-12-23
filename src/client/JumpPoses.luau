@@ -1,5 +1,5 @@
 --!strict
--- Poses del salto, traídas de Blender (Escritorio/animaciones-roblox/salto_generador.py).
+-- Poses del salto, traídas de Blender (Escritorio/animaciones-roblox/salto_generador.py y caida_generador.py).
 -- Solo cuentas: este módulo no toca el juego. PoseAnimator aplica el resultado a las articulaciones.
 --
 -- Una pose es una lista de números ("canales"):
@@ -23,6 +23,12 @@ export type Pose = {
 	rootUp: number, -- cuánto sube (o baja, si es negativo) la cadera
 	rootForward: number,
 	toe: number, -- negativo = punta del pie hacia abajo
+	-- Diferencia entre lados: se suma al brazo izquierdo y se resta al derecho
+	shoulderSplit: number,
+	armOutSplit: number,
+	elbowSplit: number,
+	twist: number, -- giro del torso hacia los costados
+	roll: number, -- y ladeo
 }
 
 export type Key = { time: number, pose: Pose }
@@ -55,6 +61,11 @@ local function planted(
 		rootUp = -drop,
 		rootForward = -back,
 		toe = 0,
+		shoulderSplit = 0,
+		armOutSplit = 0,
+		elbowSplit = 0,
+		twist = 0,
+		roll = 0,
 	}
 end
 
@@ -79,6 +90,11 @@ local TAKE_OFF: Pose = {
 	rootUp = 0,
 	rootForward = 0,
 	toe = -38,
+	shoulderSplit = 0,
+	armOutSplit = 0,
+	elbowSplit = 0,
+	twist = 0,
+	roll = 0,
 }
 local MID_AIR: Pose = {
 	leanHips = 8,
@@ -94,6 +110,11 @@ local MID_AIR: Pose = {
 	rootUp = 0,
 	rootForward = 0,
 	toe = -22,
+	shoulderSplit = 0,
+	armOutSplit = 0,
+	elbowSplit = 0,
+	twist = 0,
+	roll = 0,
 }
 local PREPARE: Pose = {
 	leanHips = 3,
@@ -109,6 +130,11 @@ local PREPARE: Pose = {
 	rootUp = 0,
 	rootForward = 0,
 	toe = 8,
+	shoulderSplit = 0,
+	armOutSplit = 0,
+	elbowSplit = 0,
+	twist = 0,
+	roll = 0,
 }
 local TOUCH = planted(0.05, 0.08, 8, 6, -8, 66, 22, 22)
 
@@ -234,6 +260,45 @@ function JumpPoses.landing(from: Pose, time: number, strength: number): Pose
 		{ time = 0.6, pose = JumpPoses.lerp(IDLE, OVERSHOOT, strength) },
 		{ time = JumpPoses.LANDING_TIME, pose = IDLE },
 	}, time)
+end
+
+-- Caída, `time` segundos después de perder el equilibrio: manotea con los brazos alternados, patalea
+-- y mira para abajo. Al rato se cansa: los movimientos son más chicos y lentos.
+local FALL_SPEED = 9.5 -- radianes por segundo al principio
+local FALL_SLOWDOWN = 3.2 -- cuánto menos rápido termina
+local FALL_TIRED_AT = 0.9 -- segundos en los que se empieza a cansar
+local FALL_TIRED_FOR = 1 -- y cuánto tarda en cansarse del todo
+
+function JumpPoses.fall(time: number): Pose
+	local x = math.clamp((time - FALL_TIRED_AT) / FALL_TIRED_FOR, 0, 1)
+	local tired = x * x * (3 - 2 * x)
+	local amount = 1 - 0.5 * tired
+	-- La fase es la suma de la velocidad, así el cambio de ritmo no da saltos
+	local after = math.max(time - FALL_TIRED_AT - FALL_TIRED_FOR, 0)
+	local phase = FALL_SPEED * time - FALL_SLOWDOWN * (FALL_TIRED_FOR * x * x / 2 + after)
+	local sin, cos = math.sin(phase), math.cos(phase)
+	local legs = phase * 0.8 + 0.6
+	local legSwing, legLift = 0.3 * amount * math.sin(legs), 0.11 * amount * math.cos(legs)
+	return {
+		leanHips = 14 + 4 * tired + 3 * amount * math.sin(phase * 0.5),
+		leanTorso = -6 + 3 * amount * cos,
+		leanHead = 16,
+		shoulder = 104,
+		armOut = 64 + 10 * tired,
+		elbow = 34,
+		leftForward = legSwing,
+		rightForward = -legSwing,
+		leftDown = 0.8 + legLift,
+		rightDown = 0.8 - legLift,
+		rootUp = 0,
+		rootForward = 0,
+		toe = -22,
+		shoulderSplit = 52 * amount * sin,
+		armOutSplit = 18 * amount * cos,
+		elbowSplit = 22 * amount * math.sin(phase - 0.9),
+		twist = 11 * amount * sin,
+		roll = 5 * amount * math.sin(phase * 0.5 + 1),
+	}
 end
 
 return JumpPoses

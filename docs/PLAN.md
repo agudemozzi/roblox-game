@@ -447,4 +447,4 @@ Según el informe anual de Roblox de 2024, **cerca del 80% de los usuarios diari
 - El agachado sigue bajando parejo con la carga: es la pista de la fuerza del salto.
 - En el aire se estima cuánto falta para tocar una torre y las piernas se preparan justo antes. En los saltos cortos los gestos son más rápidos y más chicos; en los largos se sostiene la pose.
 - La flexión al aterrizar depende de la velocidad de caída (`LandingFullSpeed`, `LandingMinStrength`). Si el jugador camina, enseguida le deja las piernas a la caminata.
-- El molinete queda solo para las caídas: al caminar fuera del borde o al bajar `FallLostDepth` studs por debajo de donde saltó.
+- La caída reemplaza al molinete: manotea con los brazos alternados, patalea y al rato se cansa (`JumpPoses.fall`). Aparece al caminar fuera del borde o, después de un salto, cuando ya bajó `FallMissDepth` studs por debajo de donde saltó y no hay ninguna torre a la vista.

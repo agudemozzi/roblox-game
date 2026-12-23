@@ -59,7 +59,7 @@ local function isGrounded(hum: Humanoid): boolean
 end
 
 -- Avisa al servidor (y al animador) si estamos cargando, para que todos vean el agachado
--- Avisa al animador y al servidor la pose actual, para que todos vean el agachado y el molinete
+-- Avisa al animador y al servidor la pose actual, para que todos vean el agachado, el salto y la caída
 local function setPose(pose: Pose)
 	if pose == currentPose then
 		return
@@ -194,7 +194,7 @@ local function onHeartbeat(dt: number)
 			setPose("idle")
 		else
 			fallingSince = fallingSince or os.clock()
-			if os.clock() - (fallingSince :: number) > Config.WindmillFallDelay then
+			if os.clock() - (fallingSince :: number) > Config.FallPoseDelay then
 				setPose("airborne")
 			end
 		end

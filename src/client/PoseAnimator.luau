@@ -1,7 +1,7 @@
 --!strict
 -- Poses del personaje:
 --   * salto: agachado según la carga, despegue, aire y aterrizaje (poses de Blender, en JumpPoses)
---   * molinete: al caerse (sin saltar, o cuando ya perdió) gira los brazos y agita las piernas
+--   * caída: al caerse (sin saltar, o cuando ya perdió) manotea y patalea
 --   * gestos de las cinemáticas: ponerse el casco y festejar
 --
 -- Funciona con avatares R15 modificando el Transform de las articulaciones (sin assets de animación).
@@ -69,8 +69,6 @@ local gestureStart = 0
 local rigs: { [Model]: Rig } = setmetatable({}, { __mode = "k" }) :: any
 local retryAt: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local motions: { [Model]: Motion } = setmetatable({}, { __mode = "k" }) :: any
-local windWeight: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
-local windPhase: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local posed: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
 local function findMotor(character: Model, name: string): Joint?
@@ -277,8 +275,8 @@ local function rotateX(degrees: number): CFrame
 	return CFrame.Angles(Config.CrouchBendSign * math.rad(degrees), 0, 0)
 end
 
--- `wind` (0 a 1) mezcla la pose con el molinete; `weight` (0 a 1), con la animación de Roblox
-local function applyPose(rig: Rig, pose: JumpPoses.Pose, shake: number, wind: number, phase: number, weight: number)
+-- `weight` (0 a 1) mezcla la pose con la animación de Roblox
+local function applyPose(rig: Rig, pose: JumpPoses.Pose, shake: number, weight: number)
 	local sign = Config.CrouchBendSign
 	local legLength = rig.upperLength + rig.lowerLength
 
@@ -287,42 +285,39 @@ local function applyPose(rig: Rig, pose: JumpPoses.Pose, shake: number, wind: nu
 	local hip = Vector3.new(0, -rig.hipOffset, 0)
 	local shift = hip - pelvis * hip
 	local offset = Vector3.new(0, pose.rootUp * legLength - shake, -pose.rootForward * legLength) + shift
-	setTransform(rig.root, (CFrame.new(offset) * pelvis):Lerp(CFrame.new(), wind), weight)
+	setTransform(rig.root, CFrame.new(offset) * pelvis, weight)
 	if rig.waist then
-		setTransform(rig.waist, rotateX(-pose.leanTorso):Lerp(CFrame.new(), wind), weight)
+		local turn = CFrame.Angles(0, math.rad(pose.twist), 0) * CFrame.Angles(0, 0, math.rad(pose.roll))
+		setTransform(rig.waist, rotateX(-pose.leanTorso) * turn, weight)
 	end
 	if rig.neck then
-		setTransform(rig.neck, rotateX(-pose.leanHead):Lerp(CFrame.new(), wind), weight)
+		setTransform(rig.neck, rotateX(-pose.leanHead), weight)
 	end
 
 	for i = 1, 2 do
 		local down = if i == 1 then pose.leftDown else pose.rightDown
 		local forward = if i == 1 then pose.leftForward else pose.rightForward
 		local thigh, shin = solveLeg(rig.upperLength, rig.lowerLength, down * legLength, forward * legLength)
-		-- En la caída las piernas se agitan alternadas
-		local swing = math.sin(phase * 0.7 + (i - 1) * math.pi)
-		local hipWind = CFrame.Angles(sign * 0.35 * swing, 0, 0)
-		local kneeWind = CFrame.Angles(-sign * (0.5 + 0.25 * swing), 0, 0)
-		local hipPose = CFrame.Angles(sign * (thigh + math.rad(pose.leanHips)), 0, 0)
-		setTransform(rig.hips[i], hipPose:Lerp(hipWind, wind), weight)
-		setTransform(rig.knees[i], CFrame.Angles(sign * (shin - thigh), 0, 0):Lerp(kneeWind, wind), weight)
-		local ankle = CFrame.Angles(sign * (math.rad(pose.toe) - shin), 0, 0)
-		setTransform(rig.ankles[i], ankle:Lerp(CFrame.new(), wind), weight)
+		setTransform(rig.hips[i], CFrame.Angles(sign * (thigh + math.rad(pose.leanHips)), 0, 0), weight)
+		setTransform(rig.knees[i], CFrame.Angles(sign * (shin - thigh), 0, 0), weight)
+		setTransform(rig.ankles[i], CFrame.Angles(sign * (math.rad(pose.toe) - shin), 0, 0), weight)
 	end
 
-	for i, motor in rig.shoulders do
-		local side = if motor.Name == "LeftShoulder" then -1 else 1
-		local arm = rotateX(pose.shoulder) * CFrame.Angles(0, 0, side * math.rad(pose.armOut))
-		-- Ángulo negativo en X = la mano pasa por arriba hacia adelante (molinete de equilibrio)
-		local turn = phase + (i - 1) * math.rad(Config.WindmillArmOffset)
-		local windArm = CFrame.Angles(-sign * Config.WindmillDirection * turn, 0, 0)
-		setTransform(motor, arm:Lerp(windArm, wind), weight)
+	-- Izquierda = -1, derecha = 1
+	local function sideOf(joint: Joint): number
+		return if string.sub(joint.Name, 1, 4) == "Left" then -1 else 1
+	end
+	for _, motor in rig.shoulders do
+		local side = sideOf(motor)
+		local out = pose.armOut - side * pose.armOutSplit
+		local arm = rotateX(pose.shoulder - side * pose.shoulderSplit) * CFrame.Angles(0, 0, side * math.rad(out))
+		setTransform(motor, arm, weight)
 	end
 	for _, motor in rig.elbows do
-		setTransform(motor, rotateX(pose.elbow):Lerp(CFrame.Angles(sign * 0.4, 0, 0), wind), weight)
+		setTransform(motor, rotateX(pose.elbow - sideOf(motor) * pose.elbowSplit), weight)
 	end
 	for _, motor in rig.wrists do
-		setTransform(motor, rotateX(pose.elbow * 0.25):Lerp(CFrame.new(), wind), weight)
+		setTransform(motor, rotateX((pose.elbow - sideOf(motor) * pose.elbowSplit) * 0.25), weight)
 	end
 end
 
@@ -468,9 +463,6 @@ local function updateMotion(motion: Motion, player: Player, character: Model, ro
 		-- Baja de a poco: en el cuadro del golpe la física ya puede haberla puesto en 0
 		motion.fallSpeed = math.max(-velocity.Y, motion.fallSpeed - 300 * dt, 0)
 	elseif motion.phase == "jump" or motion.phase == "fall" then
-		if motion.phase == "fall" then
-			motion.pose = JumpPoses.IDLE
-		end
 		enterPhase(motion, "land", now)
 		motion.strength = math.clamp(motion.fallSpeed / Config.LandingFullSpeed, Config.LandingMinStrength, 1)
 	elseif charging and motion.phase ~= "crouch" then
@@ -501,15 +493,18 @@ local function updateMotion(motion: Motion, player: Player, character: Model, ro
 				local previous = motion.airTime
 				motion.airTime = if previous then previous + (estimate - previous) * math.min(1, dt * 20) else estimate
 			end
-			if root.Position.Y < motion.launchY - Config.FallLostDepth then
-				enterPhase(motion, "fall", now) -- le erró a la torre: ahora sí, molinete
+			-- Ya pasó la altura desde la que saltó y no hay ninguna torre a la vista: le erró
+			local below = motion.launchY - root.Position.Y
+			if below > Config.FallLostDepth or (below > Config.FallMissDepth and not remaining) then
+				enterPhase(motion, "fall", now)
 			end
 		end
 		if motion.phase == "jump" then
 			motion.pose = JumpPoses.flight(motion.from, elapsed, motion.airTime)
 		end
 	elseif motion.phase == "fall" then
-		motion.weight = 1
+		motion.pose = JumpPoses.lerp(motion.from, JumpPoses.fall(elapsed), smooth(elapsed / 0.28))
+		motion.weight = math.min(1, motion.weight + dt / 0.15)
 	elseif motion.phase == "land" then
 		motion.pose = JumpPoses.landing(motion.from, elapsed, motion.strength)
 		motion.weight = 1 - smooth((elapsed - 0.6) / (JumpPoses.LANDING_TIME - 0.6))
@@ -547,34 +542,15 @@ local function onStep(dt: number)
 		local motion = getMotion(character)
 		updateMotion(motion, player, character, root, dt, now)
 
-		-- Molinete: entra y sale suave; gira más rápido cuanto más rápido cae
-		local wind = windWeight[character] or 0
-		if motion.phase == "fall" then
-			wind = math.min(1, wind + dt / Config.WindmillBlendIn)
-		else
-			wind = math.max(0, wind - dt / Config.WindmillBlendOut)
-		end
-		windWeight[character] = wind
-		local phase = windPhase[character] or 0
-		if wind > 0 then
-			local fallSpeed = if root then -root.AssemblyLinearVelocity.Y else 0
-			local speed = Config.WindmillBaseSpeed + Config.WindmillFallBoost * math.clamp(fallSpeed / 60, 0, 1)
-			phase = (phase + speed * dt) % (math.pi * 2)
-		else
-			phase = 0
-		end
-		windPhase[character] = phase
-
 		local gesture = if player == localPlayer then localGesture else nil
-		if motion.weight > 0.001 or wind > 0.001 or gesture then
+		if motion.weight > 0.001 or gesture then
 			local rig = getRig(character, now)
 			if rig then
 				local shake = 0
 				if motion.phase == "crouch" and motion.charge >= Config.ChargeShakeThreshold then
 					shake = Config.ChargeShakeAmplitude * math.sin(now * 70)
 				end
-				local weight = if gesture then 1 else math.max(motion.weight, wind)
-				applyPose(rig, motion.pose, shake, wind, phase, weight)
+				applyPose(rig, motion.pose, shake, if gesture then 1 else motion.weight)
 				if gesture then
 					applyGesture(rig, gesture, now - gestureStart)
 				end
