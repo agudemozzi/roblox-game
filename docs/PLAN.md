@@ -440,3 +440,11 @@ Según el informe anual de Roblox de 2024, **cerca del 80% de los usuarios diari
   2. Casco (al cruzar la torre 74): plano de frente, levanta las manos y el servidor pone el casco con `HelmetCinematicDelay` (1 s) de retraso.
   3. Quíntuple: la cámara gira alrededor mientras festeja.
   4. Reentrada (caída larga desde la torre 100+): cámara abajo mirando la cara, fuego y luz delante del casco que crece y se apaga antes de las nubes. Es solo visual en el propio cliente.
+
+## Animación del salto (poses de Blender)
+
+- Las poses y los tiempos del agachado, el despegue, el aire y el aterrizaje salen de Blender y están en `src/client/JumpPoses.luau`. `PoseAnimator` las aplica a las articulaciones, así que no hay que subir ninguna animación a Roblox. Reemplaza al agachado y al estirón procedurales.
+- El agachado sigue bajando parejo con la carga: es la pista de la fuerza del salto.
+- En el aire se estima cuánto falta para tocar una torre y las piernas se preparan justo antes. En los saltos cortos los gestos son más rápidos y más chicos; en los largos se sostiene la pose.
+- La flexión al aterrizar depende de la velocidad de caída (`LandingFullSpeed`, `LandingMinStrength`). Si el jugador camina, enseguida le deja las piernas a la caminata.
+- El molinete queda solo para las caídas: al caminar fuera del borde o al bajar `FallLostDepth` studs por debajo de donde saltó.

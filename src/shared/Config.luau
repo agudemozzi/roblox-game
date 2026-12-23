@@ -13,11 +13,8 @@ local Config = {
 	ChargeTurnSpeed = 90, -- grados/s: giro en el lugar con A/D (o el joystick) mientras carga
 
 	-- Agachado (pista visual de la carga)
-	CrouchDepthRatio = 0.4, -- cuánto baja la cadera con carga máxima, como fracción del largo de la pierna
-	CrouchTorsoLean = 0.25, -- radianes que se inclina el torso hacia adelante con carga máxima
-	CrouchArmSwing = 60, -- grados que se tiran los brazos hacia atrás con carga máxima
-	CrouchElbowBend = 35, -- grados que se doblan los codos con carga máxima
-	CrouchStretchTime = 0.25,
+	-- Las poses y sus tiempos están en src/client/JumpPoses.luau
+	CrouchStretchTime = 0.25, -- segundos que tarda en estirarse si deja de cargar sin saltar
 
 	-- Molinete de brazos en el aire
 	WindmillBaseSpeed = 8, -- radianes/s al despegar
@@ -26,10 +23,15 @@ local Config = {
 	WindmillBlendOut = 0.15, -- segundos para salir al aterrizar
 	WindmillFallDelay = 0.3, -- segundos cayendo (sin haber saltado) para empezar el molinete
 	WindmillDirection = 1, -- 1 = arriba de la vuelta la mano va hacia adelante; -1 = al revés
-	WindmillArmOffset = 0, -- grados de desfase entre brazos (0 = juntos, 180 = alternados) -- segundos que tarda en estirarse al soltar
+	WindmillArmOffset = 0, -- grados de desfase entre brazos (0 = juntos, 180 = alternados)
 	CrouchBendSign = 1, -- poner -1 si las piernas se doblan para el lado equivocado
 	ChargeShakeThreshold = 0.98, -- desde esta carga el personaje tiembla
 	ChargeShakeAmplitude = 0.05, -- studs
+
+	-- Aterrizaje
+	LandingLookAhead = 0.6, -- segundos de trayectoria que se miran para preparar las piernas
+	LandingFullSpeed = 72, -- studs/s de caída con los que la flexión es completa
+	LandingMinStrength = 0.3, -- flexión mínima en los saltitos
 
 	-- Física del salto
 	MinLaunchSpeed = 35,

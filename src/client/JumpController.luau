@@ -68,6 +68,7 @@ local function setPose(pose: Pose)
 	if pose ~= "charging" then
 		PoseAnimator.setLocalCharge(0)
 	end
+	PoseAnimator.setLocalCharging(pose == "charging")
 	PoseAnimator.setLocalAirborne(pose == "airborne")
 	if poseRemote then
 		poseRemote:FireServer(pose)

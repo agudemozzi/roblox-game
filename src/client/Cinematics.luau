@@ -118,8 +118,6 @@ local function playIntro()
 				if t > 0.3 and humanoid.FloorMaterial ~= Enum.Material.Air then
 					landedAt = t
 					shakeUntil = t + 0.35
-					PoseAnimator.setLocalCharge(0.85)
-					task.delay(0.12, PoseAnimator.setLocalCharge, 0)
 					dustBurst(top + Vector3.new(0, 0.5, 0))
 				end
 			end
@@ -151,7 +149,6 @@ local function playIntro()
 				root.CFrame = CFrame.lookAt(spot, spot + facing)
 				root.AssemblyLinearVelocity = Vector3.zero
 			end
-			PoseAnimator.setLocalCharge(0)
 		end,
 	})
 end
