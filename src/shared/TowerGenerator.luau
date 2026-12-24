@@ -86,7 +86,14 @@ function TowerGenerator.nextTower(rng: Random, index: number, prev: TowerData): 
 		gap = rng:NextNumber(minGap, maxGap)
 	end
 
+	-- Tapa: se achica con la dificultad, pero se agranda en los saltos largos y en las torres de descanso
 	local side = lerp(Config.SideEasy, Config.SideHard, d)
+	local longJump = (gap / reach - Config.LongJumpFrom) / (Config.ReachFraction - Config.LongJumpFrom)
+	side += Config.LongJumpExtraSide * math.clamp(longJump, 0, 1)
+	if index % Config.RestEvery == 0 then
+		side += Config.RestExtraSide
+	end
+	side = math.min(side, Config.SideEasy)
 	if gap > Config.StumbleSafeFraction * reach then
 		-- Hace falta casi carga máxima, que trastabilla: la tapa tiene que dar lugar para eso
 		side = math.max(side, Config.StumbleDistance + 2)
