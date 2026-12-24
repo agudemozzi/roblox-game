@@ -6,9 +6,6 @@
       "Shared": {
         "$path": "src/shared"
       },
-      "CloudAssets": {
-        "$path": "assets/models/clouds"
-      },
       "HelmetAssets": {
         "$path": "assets/models/helmet"
       }

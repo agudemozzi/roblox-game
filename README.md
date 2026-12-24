@@ -85,8 +85,16 @@ Los sonidos del juego están en `assets/sounds` (marimba: `bonus_2` a `bonus_5` 
 2. Click derecho en cada audio → **Copy Asset ID**.
 3. Pegalos en `src/shared/Config.luau`, en `BonusSoundIds`, con el formato `"rbxassetid://123456789"`.
 
-## Nubes
+## Nubes (niebla)
 
-Las nubes se arman con los modelos que haya en `assets/models/clouds` (Rojo los carga en `ReplicatedStorage.CloudAssets`). Si la carpeta está vacía, se usan cúmulos de esferas.
+El mar de niebla lo arma `src/client/CloudController.luau` con dos texturas hechas en Blender, que están en `assets/textures/clouds`:
 
-Para agregar modelos: en Studio, Toolbox → buscá "cloud" → insertá la nube en Workspace, revisá en el Explorador que **no tenga scripts adentro**, clic derecho → **Save to File** → guardala como `.rbxm` en `assets/models/clouds/` (desde Windows: `\\wsl.localhost\Ubuntu\home\agudemozzi\Projects\roblox-game\assets\models\clouds`). Después borrala del Workspace. El juego las clona con tamaño y rotación al azar.
+- `niebla_bocanadas.png`: cuatro bocanadas (2x2) para las partículas.
+- `niebla_capa.png`: la textura de las capas. Se repite sin que se note la unión.
+- `niebla.blend`: la escena de Blender con el volumen del que salen las bocanadas.
+
+Si las cambiás, subilas de nuevo a Roblox y pegá los IDs: el de las capas en `src/client/FogLayer.model.json` (va dos veces) y el de las bocanadas en `PUFF_TEXTURE`, en `CloudController.luau`.
+
+La niebla nunca tapa las próximas torres: `CloudTop`, `CloudClearance` y `CloudLookAhead`, en `src/shared/Config.luau`, fijan cuánto puede subir y cuánto espacio libre deja. Si en el celular anda lento, bajá `CloudParticleRate`.
+
+Los modelos de `assets/models/clouds` son las nubes anteriores: ya no se usan.

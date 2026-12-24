@@ -44,6 +44,9 @@ local Config = {
 	-- Mundo
 	TowerTopY = 30,
 	CloudDepth = 35, -- las nubes de cada jugador quedan esta cantidad de studs debajo de su torre actual
+	CloudTop = 10, -- lo más alto que puede llegar la niebla por encima de su nivel
+	CloudClearance = 8, -- studs libres, como mínimo, entre la niebla y la tapa de las próximas torres
+	CloudLookAhead = 3, -- cuántas torres por delante se miran para que la niebla no las tape
 	CloudKillMargin = 12, -- perdés si bajás esta cantidad de studs por debajo de tus nubes
 	-- Caída al perder: más larga cuanto más alto (ver Fall.luau)
 	-- Cada zona del cielo que subiste (una cada FallZoneTowers torres) agrega FallSecondsPerZone de caída

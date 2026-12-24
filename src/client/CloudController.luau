@@ -1,12 +1,13 @@
 --!strict
--- Mar de nubes de ESTE jugador (solo visual, se crea en el cliente).
+-- Mar de niebla de ESTE jugador (solo visual, se crea en el cliente).
 --
--- * Queda siempre CloudDepth studs debajo de la torre actual del jugador y lo sigue suave al subir.
--- * Los cúmulos están fijos en el mundo (para que haya paralaje al saltar) y se "teletransportan" al
---   otro lado del campo cuando quedan lejos, así el mar de nubes nunca se termina.
--- * Color y visibilidad los fija EnvironmentController según la zona (en el espacio desaparecen).
--- * Si hay modelos en ReplicatedStorage.CloudAssets (archivos .rbxm en assets/models/clouds), se usan
---   esos; si no, se arman cúmulos con esferas.
+-- * Queda CloudDepth studs debajo de la torre actual del jugador y lo sigue suave al subir.
+-- * NUNCA tapa las próximas torres: nada de la niebla sube más de CloudTop studs por encima de su
+--   altura, y esa altura baja si hace falta para quedar CloudClearance studs por debajo de las
+--   próximas CloudLookAhead tapas (ver seaLevel).
+-- * Son un fondo y dos capas translúcidas con una textura de niebla, bocanadas sueltas de partículas que
+--   dan volumen, y más bocanadas alrededor de cada pilar para que se pierda de a poco. Bordes suaves.
+-- * Color y visibilidad los fija EnvironmentController según la zona (en el espacio casi desaparecen).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,227 +16,235 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
-type Cell = {
-	model: Model,
-	offset: Vector3, -- posición horizontal del centro de la celda (el Y lo pone el controlador)
+type Layer = {
+	part: BasePart,
+	texture: Texture,
+	height: number, -- respecto del nivel de la niebla
+	tile: number, -- studs que ocupa la textura antes de repetirse
 	rotation: CFrame,
-	parts: { BasePart },
-	baseTransparency: { number },
-	emitter: ParticleEmitter?,
-	fixed: boolean?, -- nubes pegadas a una torre: no dan la vuelta con el campo
+	drift: Vector3, -- studs/s, en el espacio de la capa
+	transparency: number,
+	shade: Color3, -- se multiplica por el color de la zona
+	solid: boolean, -- el fondo: sin huecos
+}
+
+type Cell = {
+	part: BasePart,
+	emitter: ParticleEmitter,
+	offset: Vector3, -- posición horizontal (el Y lo pone el controlador)
+	height: number, -- respecto del nivel de la niebla
+	transparency: number,
+	fixed: boolean, -- pegada a una torre: no da la vuelta con el campo
 }
 
 local CloudController = {}
 
-local FIELD_HALF = 450 -- las celdas se reparten en un cuadrado de 900x900 alrededor del jugador
-local CLUSTER_COUNT = 70
-local FOG_COUNT = 16
-local COLLAR_COUNT = 3 -- nubes alrededor de cada torre, para tapar el pilar a la altura del mar de nubes
-local COLLAR_WIDTH_MIN = 22
-local COLLAR_WIDTH_MAX = 38
-local SMOKE_TEXTURE = "rbxasset://textures/particles/smoke_main.dds"
+-- Texturas hechas en Blender (los PNG están en assets/textures/clouds). La de las capas está en
+-- FogLayer.model.json, porque su máscara de brillo no se puede poner desde un script.
+local PUFF_TEXTURE = "rbxassetid://86081412832130"
+
+local LAYER_SIZE = 2048
+-- Cuánto brillo propio da cada punto de cloudGlow: de noche, sin esto, la niebla queda negra
+local LAYER_GLOW = 3.5
+local PUFF_GLOW = 4
+-- Tamaños y giros distintos para que no se note que la textura se repite.
+-- El fondo es una parte opaca a propósito: si fuera translúcido, Roblox lo dibujaría encima de las
+-- partículas (ordena las partes translúcidas por la distancia a su centro, que está bajo el jugador).
+-- Los colores son más oscuros que blanco porque de día la luz los quema, y más azules hacia el fondo.
+local LAYERS = {
+	{
+		height = 2,
+		tile = 420,
+		yaw = 20,
+		drift = Vector3.new(2.2, 0, 0.8),
+		transparency = 0.6,
+		shade = Color3.new(0.79, 0.8, 0.82),
+		solid = false,
+	},
+	{
+		height = -11,
+		tile = 560,
+		yaw = 75,
+		drift = Vector3.new(-1.2, 0, 1.4),
+		transparency = 0.4,
+		shade = Color3.new(0.72, 0.75, 0.79),
+		solid = false,
+	},
+	{
+		height = -32,
+		tile = 700,
+		yaw = 140,
+		drift = Vector3.new(0.8, 0, -0.6),
+		transparency = 0,
+		shade = Color3.new(0.64, 0.69, 0.76),
+		solid = true,
+	},
+}
+local FIELD_HALF = 360 -- las bocanadas se reparten en un cuadrado alrededor del jugador
+local CELLS_PER_SIDE = 4
+local PUFF_SIZE_MIN = 26
+local PUFF_SIZE_MAX = 42
+local PUFF_VISIBLE_RADIUS = 0.42 -- lo dibujado llega hasta esta fracción del tamaño de la partícula
+local PUFF_THICKNESS = 6 -- variación de altura entre bocanadas
+local PUFF_LIFETIME = NumberRange.new(14, 20)
+local PUFF_TRANSPARENCY = 0.4
+local PUFF_SHADE = Color3.new(0.72, 0.73, 0.75)
+-- Bocanadas alrededor de cada pilar, un poco por encima del fondo
+local COLLAR_HEIGHT = -19
+local COLLAR_MARGIN = 5 -- studs que sobresalen del pilar
+local COLLAR_SIZE = 26
+local COLLAR_RATE = 0.45
+local COLLAR_TRANSPARENCY = 0.25
 
 local localPlayer = Players.LocalPlayer
-local folder: Model
-local glow: Highlight
-local glowAmount = 0
-local baseLayer: BasePart
+local folder: Folder
+local layers: { Layer } = {}
 local cells: { Cell } = {}
+local collars: { [Instance]: Cell } = {}
 local targetY = Config.TowerTopY - Config.CloudDepth
 local currentY = targetY
 local currentTower = 0
 local cloudColor = Color3.new(1, 1, 1)
 local visibility = 1
+local glowAmount = 0
 local lookDirty = true
 local lastLookUpdate = 0
-local lastWrap = 0
-local overrideY: number? = nil -- durante la caída larga, FallController mueve las nubes
+local lastTargetUpdate = 0
+local overrideY: number? = nil -- durante la caída larga, FallController mueve la niebla
 
-local function cloudPart(shape: Enum.PartType, size: Vector3): Part
+local function fogPart(name: string, size: Vector3): Part
 	local part = Instance.new("Part")
-	part.Shape = shape
+	part.Name = name
 	part.Anchored = true
 	part.CanCollide = false
 	part.CanQuery = false
 	part.CanTouch = false
 	part.CastShadow = false
-	part.Material = Enum.Material.SmoothPlastic
-	part.Color = Color3.new(1, 1, 1)
+	part.Material = Enum.Material.Fabric -- mate: un material liso refleja la luna y parece agua
+	part.Transparency = 1
 	part.Size = size
 	return part
 end
 
--- Un cúmulo: esferas superpuestas, más anchas abajo y más chicas arriba (forma de "coliflor")
-local function makeCluster(rng: Random): Cell
-	local model = Instance.new("Model")
-	model.Name = "Cumulus"
-	local parts = {}
-	local transparencies = {}
-	local radius = rng:NextNumber(10, 24)
-	for _ = 1, rng:NextInteger(5, 9) do
-		local height = rng:NextNumber(-0.2, 0.6) -- 0 = base, 0.6 = copete
-		local size = radius * rng:NextNumber(0.9, 1.6) * (1 - 0.45 * math.max(height, 0) / 0.6)
-		local spread = radius * 1.3 * (1 - 0.5 * math.max(height, 0) / 0.6)
-		local ball = cloudPart(Enum.PartType.Ball, Vector3.one * size)
-		ball.Position = Vector3.new(rng:NextNumber(-spread, spread), height * radius, rng:NextNumber(-spread, spread))
-		local transparency = rng:NextNumber(0, 0.25)
-		ball.Transparency = transparency
-		ball.Parent = model
-		table.insert(parts, ball)
-		table.insert(transparencies, transparency)
-	end
-	model.WorldPivot = CFrame.new()
+local function makeLayer(index: number): Layer
+	local settings = LAYERS[index]
+	local part = fogPart(`Layer{index}`, Vector3.new(LAYER_SIZE, 1, LAYER_SIZE))
+	local texture = script.Parent.FogLayer:Clone() :: Texture
+	texture.StudsPerTileU = settings.tile
+	texture.StudsPerTileV = settings.tile
+	texture.Parent = part
+	part.Parent = folder
 	return {
-		model = model,
-		offset = Vector3.zero,
-		rotation = CFrame.new(),
-		parts = parts,
-		baseTransparency = transparencies,
-		emitter = nil,
+		part = part,
+		texture = texture,
+		height = settings.height,
+		tile = settings.tile,
+		rotation = CFrame.Angles(0, math.rad(settings.yaw), 0),
+		drift = settings.drift,
+		transparency = settings.transparency,
+		shade = settings.shade,
+		solid = settings.solid,
 	}
 end
 
--- Una nube a partir de un modelo del Creator Store: se clona, se le sacan los scripts y se varía
-local function makeAssetCluster(rng: Random, template: Instance, minWidth: number, maxWidth: number): Cell
-	local clone = template:Clone()
-	local model: Model
-	if clone:IsA("Model") then
-		model = clone
-	else
-		model = Instance.new("Model")
-		clone.Parent = model
-	end
-	model.Name = "Cloud"
-
-	local parts = {}
-	local transparencies = {}
-	for _, descendant in model:GetDescendants() do
-		if descendant:IsA("BaseScript") or descendant:IsA("ModuleScript") then
-			descendant:Destroy()
-		elseif descendant:IsA("BasePart") then
-			descendant.Anchored = true
-			descendant.CanCollide = false
-			descendant.CanQuery = false
-			descendant.CanTouch = false
-			descendant.CastShadow = false
-			table.insert(parts, descendant)
-			table.insert(transparencies, descendant.Transparency)
-		end
-	end
-
-	-- Centrar el pivote y llevar el ancho a un tamaño al azar
-	local boxCFrame, boxSize = model:GetBoundingBox()
-	model.WorldPivot = CFrame.new(boxCFrame.Position)
-	local width = math.max(boxSize.X, boxSize.Z, 0.1)
-	model:ScaleTo(model:GetScale() * rng:NextNumber(minWidth, maxWidth) / width)
-
-	return {
-		model = model,
-		offset = Vector3.zero,
-		rotation = CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0),
-		parts = parts,
-		baseTransparency = transparencies,
-		emitter = nil,
-	}
+local function multiply(a: Color3, b: Color3): Color3
+	return Color3.new(a.R * b.R, a.G * b.G, a.B * b.B)
 end
 
--- Niebla: partículas enormes y lentas que rellenan los huecos entre cúmulos
-local function makeFog(): Cell
-	local model = Instance.new("Model")
-	model.Name = "Fog"
-	local volume = cloudPart(Enum.PartType.Block, Vector3.new(180, 6, 180))
-	volume.Transparency = 1
-	volume.Position = Vector3.zero
-	volume.Parent = model
-
+local function makeCell(offset: Vector3, width: number, rate: number, sizeMin: number, sizeMax: number): Cell
+	local part = fogPart("Puffs", Vector3.new(width, PUFF_THICKNESS, width))
 	local emitter = Instance.new("ParticleEmitter")
-	emitter.Texture = SMOKE_TEXTURE
+	emitter.Texture = PUFF_TEXTURE
+	emitter.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid2x2
+	emitter.FlipbookFramerate = NumberRange.new(0)
+	emitter.FlipbookStartRandom = true -- cada bocanada es uno de los 4 dibujos, fijo
 	emitter.Shape = Enum.ParticleEmitterShape.Box
 	emitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
-	emitter.Rate = Config.CloudParticleRate
-	emitter.Lifetime = NumberRange.new(14, 20)
-	emitter.Speed = NumberRange.new(0.3, 1)
-	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Rate = rate
+	emitter.Lifetime = PUFF_LIFETIME
+	emitter.Speed = NumberRange.new(0) -- quietas: si subieran, podrían tapar una torre
+	emitter.LockedToPart = true -- acompañan a la niebla cuando sube o baja
 	emitter.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 40),
-		NumberSequenceKeypoint.new(1, 80),
+		NumberSequenceKeypoint.new(0, sizeMin),
+		NumberSequenceKeypoint.new(1, sizeMax),
 	})
-	emitter.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.2, 0.55),
-		NumberSequenceKeypoint.new(0.8, 0.6),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	emitter.Rotation = NumberRange.new(0, 360)
-	emitter.RotSpeed = NumberRange.new(-4, 4)
-	emitter.LightInfluence = 1
-	emitter.LightEmission = 0.05
-	emitter.Parent = volume
-
-	model.WorldPivot = CFrame.new()
+	emitter.Rotation = NumberRange.new(-12, 12)
+	emitter.RotSpeed = NumberRange.new(-0.8, 0.8)
+	emitter.LightEmission = 0
+	emitter.Parent = part
+	part.Parent = folder
 	return {
-		model = model,
-		offset = Vector3.zero,
-		rotation = CFrame.new(),
-		parts = {},
-		baseTransparency = {},
+		part = part,
 		emitter = emitter,
+		offset = offset,
+		-- Lo más alto posible sin que ninguna bocanada pase de CloudTop
+		height = Config.CloudTop - sizeMax * PUFF_VISIBLE_RADIUS - PUFF_THICKNESS / 2,
+		transparency = PUFF_TRANSPARENCY,
+		fixed = false,
 	}
 end
 
-local function placeCell(cell: Cell)
-	cell.model:PivotTo(CFrame.new(cell.offset.X, currentY, cell.offset.Z) * cell.rotation)
+-- Las capas siguen al jugador de a saltos de una repetición exacta: la textura queda fija en el mundo
+local function placeLayers(center: Vector3, now: number)
+	for _, layer in layers do
+		local wind = layer.drift * now
+		local localCenter = layer.rotation:PointToObjectSpace(center)
+		local x = math.round((localCenter.X - wind.X) / layer.tile) * layer.tile + wind.X
+		local z = math.round((localCenter.Z - wind.Z) / layer.tile) * layer.tile + wind.Z
+		local position = layer.rotation:PointToWorldSpace(Vector3.new(x, 0, z))
+		layer.part.CFrame = CFrame.new(position.X, currentY + layer.height, position.Z) * layer.rotation
+	end
 end
 
--- Mueve al otro lado del campo las celdas que quedaron lejos del jugador (el campo "da la vuelta")
-local function wrapCells(center: Vector3)
+-- Ubica las bocanadas; las que quedaron lejos pasan al otro lado del campo
+local function placeCells(center: Vector3)
+	local span = FIELD_HALF * 2
 	for _, cell in cells do
-		if cell.fixed then
-			continue
+		local offset = cell.offset
+		if not cell.fixed then
+			local x = offset.X - math.round((offset.X - center.X) / span) * span
+			local z = offset.Z - math.round((offset.Z - center.Z) / span) * span
+			offset = Vector3.new(x, 0, z)
+			cell.offset = offset
 		end
-		local dx = cell.offset.X - center.X
-		local dz = cell.offset.Z - center.Z
-		local moved = false
-		if dx > FIELD_HALF then
-			cell.offset -= Vector3.new(FIELD_HALF * 2, 0, 0)
-			moved = true
-		elseif dx < -FIELD_HALF then
-			cell.offset += Vector3.new(FIELD_HALF * 2, 0, 0)
-			moved = true
-		end
-		if dz > FIELD_HALF then
-			cell.offset -= Vector3.new(0, 0, FIELD_HALF * 2)
-			moved = true
-		elseif dz < -FIELD_HALF then
-			cell.offset += Vector3.new(0, 0, FIELD_HALF * 2)
-			moved = true
-		end
-		if moved then
-			placeCell(cell)
-		end
+		cell.part.Position = Vector3.new(offset.X, currentY + cell.height, offset.Z)
 	end
 end
 
 local function applyLook()
 	local hidden = visibility < 0.02
-	for _, cell in cells do
-		for i, part in cell.parts do
-			part.Color = cloudColor
-			local base = cell.baseTransparency[i]
-			part.Transparency = if hidden then 1 else base + (1 - visibility) * (1 - base)
-		end
-		local emitter = cell.emitter
-		if emitter then
-			emitter.Color = ColorSequence.new(cloudColor)
-			emitter.Enabled = not hidden
+	local function fade(transparency: number): number
+		return if hidden then 1 else 1 - (1 - transparency) * visibility
+	end
+	-- El fondo sigue opaco hasta la estratósfera (ver LAYERS) y recién ahí se desvanece
+	local floor = 1 - math.clamp(visibility * 2, 0, 1)
+	if hidden then
+		floor = 1
+	end
+	for _, layer in layers do
+		local color = multiply(cloudColor, layer.shade)
+		layer.texture.Color3 = color
+		layer.texture.Transparency = if layer.solid then floor else fade(layer.transparency)
+		layer.texture.EmissiveTint = color
+		layer.texture.EmissiveStrength = glowAmount * LAYER_GLOW
+		if layer.solid then
+			layer.part.Color = color
+			layer.part.Transparency = floor
 		end
 	end
-	baseLayer.Color = cloudColor
-	baseLayer.Transparency = if hidden then 1 else 0.6 + (1 - visibility) * 0.4
-	-- Brillo propio (sobre todo de noche), para que no se vean como manchas oscuras
-	glow.FillColor = cloudColor
-	glow.FillTransparency = 1 - glowAmount * visibility
-	glow.Enabled = not hidden and glowAmount > 0.01
+	local puffColor = ColorSequence.new(multiply(cloudColor, PUFF_SHADE))
+	for _, cell in cells do
+		local puff = fade(cell.transparency)
+		cell.emitter.Color = puffColor
+		cell.emitter.LightInfluence = 1 - math.min(glowAmount * PUFF_GLOW, 0.7)
+		cell.emitter.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.25, puff),
+			NumberSequenceKeypoint.new(0.75, puff),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		cell.emitter.Enabled = not hidden
+	end
 end
 
 local function towerTopY(index: number): number?
@@ -245,75 +254,61 @@ local function towerTopY(index: number): number?
 	return if typeof(topY) == "number" then topY else nil
 end
 
+-- Altura de la niebla para una torre: CloudDepth por debajo de ella, o más si alguna de las próximas
+-- es tan baja que la niebla podría taparla
+local function seaLevel(index: number): number?
+	local topY = towerTopY(index)
+	if not topY then
+		return nil
+	end
+	local level = topY - Config.CloudDepth
+	for ahead = 1, Config.CloudLookAhead do
+		local nextTopY = towerTopY(index + ahead)
+		if nextTopY then
+			level = math.min(level, nextTopY - Config.CloudClearance - Config.CloudTop)
+		end
+	end
+	return level
+end
+
 local function setTower(index: number)
 	currentTower = index
-	local topY = towerTopY(index)
-	if topY then
-		targetY = topY - Config.CloudDepth
-	end
+	targetY = seaLevel(index) or targetY
 end
 
-local templates: { Instance } = {}
-local collars: { [Instance]: { Cell } } = {}
-local collarRng = Random.new()
-
--- Un cúmulo chico (de modelo si hay, o de esferas)
-local function makeSmallCloud(): Cell
-	if #templates > 0 then
-		local template = templates[collarRng:NextInteger(1, #templates)]
-		local ok, result = pcall(makeAssetCluster, collarRng, template, COLLAR_WIDTH_MIN, COLLAR_WIDTH_MAX)
-		if ok then
-			return result
-		end
-	end
-	local cell = makeCluster(collarRng)
-	cell.model:ScaleTo(0.6)
-	return cell
-end
-
--- Rodea el pilar de una torre con nubes a la altura del mar de nubes
-local function addCollar(cap: BasePart)
-	if collars[cap] then
-		return
-	end
-	local list = {}
-	local radius = cap.Size.X / 2 + 4
-	local angle0 = collarRng:NextNumber(0, math.pi * 2)
-	for i = 1, COLLAR_COUNT do
-		local angle = angle0 + (i - 1) * (math.pi * 2 / COLLAR_COUNT)
-		local cell = makeSmallCloud()
-		cell.fixed = true
-		cell.offset =
-			Vector3.new(cap.Position.X + math.cos(angle) * radius, 0, cap.Position.Z + math.sin(angle) * radius)
-		cell.model.Parent = folder
-		placeCell(cell)
-		table.insert(cells, cell)
-		table.insert(list, cell)
-	end
-	collars[cap] = list
-	lookDirty = true
-end
-
-local function removeCollar(cap: Instance)
-	local list = collars[cap]
-	if not list then
-		return
-	end
-	collars[cap] = nil
-	for _, cell in list do
-		local i = table.find(cells, cell)
-		if i then
-			table.remove(cells, i)
-		end
-		cell.model:Destroy()
-	end
-end
-
+-- Las torres flotantes (en el espacio) no tienen pilar que esconder
 local function isCap(instance: Instance): boolean
-	-- Las torres flotantes (en el espacio) no llevan nubes alrededor
 	return instance:IsA("BasePart")
 		and instance.Name:match("^Tower%d+$") ~= nil
 		and instance:GetAttribute("Floating") ~= true
+end
+
+local function addCollar(instance: Instance)
+	if collars[instance] or not isCap(instance) then
+		return
+	end
+	local cap = instance :: BasePart
+	local width = cap.Size.X + COLLAR_MARGIN * 2
+	local cell = makeCell(cap.Position, width, COLLAR_RATE, COLLAR_SIZE, COLLAR_SIZE)
+	cell.fixed = true
+	cell.height = math.min(cell.height, COLLAR_HEIGHT)
+	cell.transparency = COLLAR_TRANSPARENCY
+	collars[instance] = cell
+	table.insert(cells, cell)
+	lookDirty = true
+end
+
+local function removeCollar(instance: Instance)
+	local cell = collars[instance]
+	if not cell then
+		return
+	end
+	collars[instance] = nil
+	local index = table.find(cells, cell)
+	if index then
+		table.remove(cells, index)
+	end
+	cell.part:Destroy()
 end
 
 local function watchCourse()
@@ -321,25 +316,19 @@ local function watchCourse()
 	if not course then
 		return
 	end
-	for _, child in course:GetChildren() do
-		if isCap(child) then
-			addCollar(child :: BasePart)
-		end
-	end
-	course.ChildAdded:Connect(function(child)
-		if isCap(child) then
-			addCollar(child :: BasePart)
-		end
-	end)
+	course.ChildAdded:Connect(addCollar)
 	course.ChildRemoved:Connect(removeCollar)
+	for _, child in course:GetChildren() do
+		addCollar(child)
+	end
 end
 
--- Altura actual del mar de nubes
+-- Altura actual del mar de niebla
 function CloudController.getY(): number
 	return currentY
 end
 
--- La usa FallController durante la caída: fija la altura de las nubes (nil = volver a seguir la torre)
+-- La usa FallController durante la caída: fija la altura de la niebla (nil = volver a seguir la torre)
 function CloudController.setOverrideY(y: number?)
 	overrideY = y
 end
@@ -359,66 +348,24 @@ function CloudController.setLook(color: Color3, newVisibility: number, newGlow: 
 end
 
 function CloudController.start()
-	folder = Instance.new("Model")
+	folder = Instance.new("Folder")
 	folder.Name = "LocalClouds"
 
-	glow = Instance.new("Highlight")
-	glow.Adornee = folder
-	glow.OutlineTransparency = 1
-	glow.FillTransparency = 1
-	glow.DepthMode = Enum.HighlightDepthMode.Occluded
-	glow.Enabled = false
-	glow.Parent = folder
+	for index in LAYERS do
+		table.insert(layers, makeLayer(index))
+	end
 
-	-- Modelos de nube propios, si los hay
-	local assets = ReplicatedStorage:WaitForChild("CloudAssets", 3)
-	if assets then
-		for _, child in assets:GetChildren() do
-			if child:IsA("Model") or child:IsA("BasePart") then
-				table.insert(templates, child)
-			end
+	local width = FIELD_HALF * 2 / CELLS_PER_SIDE
+	for i = 0, CELLS_PER_SIDE - 1 do
+		for j = 0, CELLS_PER_SIDE - 1 do
+			local offset = Vector3.new((i + 0.5) * width - FIELD_HALF, 0, (j + 0.5) * width - FIELD_HALF)
+			table.insert(cells, makeCell(offset, width, Config.CloudParticleRate, PUFF_SIZE_MIN, PUFF_SIZE_MAX))
 		end
 	end
-	print(
-		if #templates > 0
-			then `[Clouds] usando {#templates} modelos de CloudAssets`
-			else "[Clouds] sin modelos en CloudAssets: uso cúmulos de esferas"
-	)
 
-	local rng = Random.new(7)
-	for _ = 1, CLUSTER_COUNT do
-		local cell: Cell? = nil
-		if #templates > 0 then
-			local template = templates[rng:NextInteger(1, #templates)]
-			local ok, result = pcall(makeAssetCluster, rng, template, 40, 90)
-			if ok then
-				cell = result
-			else
-				warn(`[Clouds] no se pudo usar el modelo {template.Name}: {result}`)
-			end
-		end
-		local finalCell: Cell = cell or makeCluster(rng)
-		finalCell.offset =
-			Vector3.new(rng:NextNumber(-FIELD_HALF, FIELD_HALF), 0, rng:NextNumber(-FIELD_HALF, FIELD_HALF))
-		finalCell.model.Parent = folder
-		table.insert(cells, finalCell)
-	end
-	for _ = 1, FOG_COUNT do
-		local cell = makeFog()
-		cell.offset = Vector3.new(rng:NextNumber(-FIELD_HALF, FIELD_HALF), 0, rng:NextNumber(-FIELD_HALF, FIELD_HALF))
-		cell.model.Parent = folder
-		table.insert(cells, cell)
-	end
-
-	-- Una sola capa base, muy transparente y bien abajo, para que no se vea el vacío entre cúmulos
-	baseLayer = cloudPart(Enum.PartType.Block, Vector3.new(2048, 1, 2048))
-	baseLayer.Name = "Base"
-	baseLayer.Transparency = 0.6
-	baseLayer.Parent = folder
-
-	for _, cell in cells do
-		placeCell(cell)
-	end
+	applyLook()
+	placeLayers(Vector3.zero, 0)
+	placeCells(Vector3.zero)
 	folder.Parent = workspace
 	task.spawn(watchCourse)
 
@@ -431,35 +378,24 @@ function CloudController.start()
 		setTower(0)
 	end)
 
+	local startTime = os.clock()
 	RunService.Heartbeat:Connect(function(dt: number)
 		local character = localPlayer.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		local center = if root and root:IsA("BasePart") then root.Position else Vector3.zero
+		center = Vector3.new(center.X, 0, center.Z)
 
 		local now = os.clock()
-		local wantedY = overrideY
-		if wantedY then
-			-- Caída: la altura la manda FallController, sin suavizado
-			if math.abs(currentY - wantedY) > 0.05 then
-				currentY = wantedY
-				for _, cell in cells do
-					placeCell(cell)
-				end
-			end
-		elseif math.abs(currentY - targetY) > 0.05 then
-			currentY += (targetY - currentY) * math.min(1, dt * 1.5)
-			for _, cell in cells do
-				placeCell(cell)
-			end
-		end
-		baseLayer.Position = Vector3.new(center.X, currentY - 10, center.Z)
-
-		if now - lastWrap > 0.5 then
-			lastWrap = now
-			wrapCells(center)
-			-- Por si la torre todavía no había llegado al cliente cuando cambió
+		if now - lastTargetUpdate > 0.5 then
+			lastTargetUpdate = now
+			-- Por si alguna torre todavía no había llegado al cliente
 			setTower(currentTower)
 		end
+		-- En la caída la altura la manda FallController, sin suavizado
+		currentY = overrideY or currentY + (targetY - currentY) * math.min(1, dt * 1.5)
+		placeLayers(center, now - startTime)
+		placeCells(center)
+
 		if lookDirty and now - lastLookUpdate > 0.2 then
 			lastLookUpdate = now
 			lookDirty = false

@@ -453,3 +453,10 @@ Según el informe anual de Roblox de 2024, **cerca del 80% de los usuarios diari
 
 - **Causa:** el cliente buscaba la torre con un rayo desde el centro del personaje. Al caer con los pies en el borde, el rayo pasaba por al lado, ese aterrizaje no se avisaba y el salto siguiente se contaba desde la torre anterior (+4 en lugar de +1 y +1). Pasaba lo mismo al caerse caminando a una torre más baja.
 - **Arreglo:** la torre se busca comparando la posición con cada tapa, con un margen para el borde (`TowerEdgeMargin`). Cliente y servidor usan la misma cuenta (`TowerFooting.luau`). Además, se avisa mientras está parado y justo antes de saltar, no solo al aterrizar.
+
+## Nubes: de cúmulos sólidos a niebla
+
+- **Causa de que taparan la torre siguiente:** los modelos de nube medían hasta 90 studs de alto y estaban centrados a 35 studs por debajo de la torre, así que los más grandes la pasaban por unos 10 studs.
+- **Techo de la niebla:** nada sube más de `CloudTop` studs sobre el nivel de la niebla, y ese nivel baja si hace falta para quedar `CloudClearance` studs por debajo de las próximas `CloudLookAhead` tapas.
+- **Aspecto:** un fondo y dos capas translúcidas que se mueven despacio, más bocanadas de partículas en el campo y alrededor de cada pilar. Las texturas salen de un volumen hecho en Blender (`assets/textures/clouds`). Reemplaza a los modelos del Creator Store.
+- La textura de las capas está en `FogLayer.model.json` porque `EmissiveMaskContent` (el brillo propio de noche) no se puede escribir desde un script del juego.

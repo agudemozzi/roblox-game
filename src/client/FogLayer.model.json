@@ -1,0 +1,8 @@
+{
+  "className": "Texture",
+  "properties": {
+    "Face": "Top",
+    "TextureContent": "rbxassetid://105102702258044",
+    "EmissiveMaskContent": "rbxassetid://105102702258044"
+  }
+}
