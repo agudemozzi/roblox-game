@@ -84,14 +84,16 @@ El personaje es propiedad del cliente en la red, así que **el salto se calcula 
 
 ### Dificultad según el número de torre `n`
 
-`d = clamp(n / 60, 0, 1)` es el progreso de dificultad, que llega al máximo en la torre 60.
+`d = clamp(n / 100, 0, 1)` es el progreso de dificultad, que llega al máximo en la torre 100, al entrar al espacio.
 
 | Parámetro | Fácil (d=0) | Difícil (d=1) |
 |---|---|---|
 | Distancia horizontal entre centros | 14–22 studs | 22–48 studs |
 | Desnivel respecto de la anterior | ±2 | −12 a +10 |
-| Lado de la tapa (cuadrada) | 10 | 4 |
+| Lado de la tapa (raíz de su área) | 10 | 6 |
 | Giro de dirección respecto de la anterior | ±15° | ±60° |
+
+**Para que no frustre:** la tapa suma hasta `LongJumpExtraSide` (1,5) studs cuando el salto es largo, y una de cada `RestEvery` (10) torres es de descanso y suma `RestExtraSide` (2). Nunca pasa de 10 ni baja de 6. Antes el mínimo era 4 y se llegaba al máximo en la torre 60: se achicaba todo demasiado rápido.
 
 **Garantía de que se puede llegar:** después de sortear la distancia y el desnivel, si la distancia supera el 85% del alcance máximo para ese `Δh` (sin contar el control en el aire), se achica hasta ese 85%. Además, cuando la carga máxima hace falta para llegar, la tapa de destino tiene que ser al menos de `StumbleDistance + 2` studs de lado, para que el trastabilleo no sea una muerte segura. Además, la altura absoluta se mantiene entre `MinTowerTop` y `MaxTowerTop`, para que nada quede bajo la lava ni demasiado alto.
 
