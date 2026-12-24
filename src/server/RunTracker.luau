@@ -9,6 +9,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local TowerFooting = require(ReplicatedStorage.Shared.TowerFooting)
 local CourseService = require(script.Parent.CourseService)
 local HelmetService = require(script.Parent.HelmetService)
 
@@ -66,15 +67,7 @@ local function checkPosition(player: Player, index: number): string?
 	if not root or not root:IsA("BasePart") or not humanoid or humanoid.Health <= 0 then
 		return "sin personaje vivo"
 	end
-	local offset = root.Position - tower.center
-	local margin = tower.side / 2 + 1
-	if math.abs(offset.X) > margin or math.abs(offset.Z) > margin then
-		return string.format("fuera de la tapa (dx=%.1f dz=%.1f)", offset.X, offset.Z)
-	end
-	if offset.Y < -1 or offset.Y > 6 then
-		return string.format("altura incorrecta (dy=%.1f)", offset.Y)
-	end
-	return nil
+	return TowerFooting.problem(root.Position - tower.center, tower.side)
 end
 
 -- Cada salto se puntúa por lo que avanzó desde la torre donde despegó, no desde la última validada.
