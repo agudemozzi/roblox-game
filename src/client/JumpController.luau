@@ -19,9 +19,11 @@ local CinematicPlayer = require(script.Parent.CinematicPlayer)
 local FallController = require(script.Parent.FallController)
 local PoseAnimator = require(script.Parent.PoseAnimator)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local TowerFooting = require(ReplicatedStorage.Shared.TowerFooting)
 
 local ACTION_NAME = "ChargeJump"
 local LANDING_GRACE = 0.1 -- segundos después de saltar en los que no se detecta aterrizaje
+local TOWER_CHECK_INTERVAL = 0.1 -- cada cuántos segundos se revisa en qué torre está parado
 local COLLISION_SPEED_DIFF = 20 -- si la velocidad real difiere tanto de la nuestra, chocamos con algo
 
 type State = "Idle" | "Charging" | "Airborne" | "Stumbling"
@@ -46,6 +48,8 @@ local stumbleDirection = Vector3.zero
 local stumbleStart = 0
 local poseRemote: RemoteEvent? = nil
 local landedRemote: RemoteEvent? = nil
+local lastReported = 0 -- torre más lejana avisada al servidor en esta partida
+local lastTowerCheck = 0
 type Pose = "idle" | "charging" | "airborne"
 local currentPose: Pose = "idle"
 local fallingSince: number? = nil
@@ -104,6 +108,39 @@ local function startCharge()
 	hum.AutoRotate = false
 end
 
+-- Torre sobre la que está parado el personaje. Se compara con cada tapa en lugar de tirar un rayo desde
+-- el centro del cuerpo: parado en el borde, el rayo pasa por al lado de la torre y no la encuentra.
+local function findTowerUnder(hrp: BasePart): number?
+	local course = workspace:FindFirstChild("Course")
+	if not course then
+		return nil
+	end
+	for _, cap in course:GetChildren() do
+		local index = cap:GetAttribute("Index")
+		if cap:IsA("BasePart") and typeof(index) == "number" then
+			local top = cap.Position + Vector3.new(0, cap.Size.Y / 2, 0)
+			if not TowerFooting.problem(hrp.Position - top, cap.Size.X) then
+				return index
+			end
+		end
+	end
+	return nil
+end
+
+-- Avisa al servidor cuando el jugador está parado en una torre nueva (el servidor lo valida).
+-- Si una torre no se avisa, el salto siguiente se cuenta desde la anterior y sale un bonus de más.
+local function reportTower(hum: Humanoid, hrp: BasePart)
+	local remote = landedRemote
+	if not remote or not isGrounded(hum) then
+		return
+	end
+	local index = findTowerUnder(hrp)
+	if index and index > lastReported then
+		lastReported = index
+		remote:FireServer(index)
+	end
+end
+
 local function releaseCharge()
 	if state ~= "Charging" then
 		return
@@ -113,6 +150,8 @@ local function releaseCharge()
 		enterIdle()
 		return
 	end
+
+	reportTower(hum, hrp) -- que el servidor sepa de qué torre sale este salto
 
 	local charge = math.clamp((os.clock() - chargeStart) / Config.ChargeTime, 0, 1)
 	local velocity = JumpPhysics.launchVelocity(charge, hrp.CFrame.LookVector)
@@ -131,25 +170,6 @@ local function releaseCharge()
 	hum.AutoRotate = false
 	hrp.AssemblyLinearVelocity = velocity
 	hum:ChangeState(Enum.HumanoidStateType.Freefall)
-end
-
--- Avisa al servidor sobre qué torre quedó parado el jugador (el servidor lo valida)
-local function reportLanding(hrp: BasePart)
-	local course = workspace:FindFirstChild("Course")
-	local remote = landedRemote
-	if not course or not remote then
-		return
-	end
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = { course }
-	local result = workspace:Raycast(hrp.Position, Vector3.new(0, -8, 0), params)
-	if result then
-		local index = result.Instance:GetAttribute("Index")
-		if typeof(index) == "number" and index > 0 then
-			remote:FireServer(index)
-		end
-	end
 end
 
 local function onLanded(hum: Humanoid, hrp: BasePart)
@@ -177,7 +197,7 @@ local function onLanded(hum: Humanoid, hrp: BasePart)
 		hum.AutoRotate = true
 		state = "Idle"
 		setPose("idle")
-		reportLanding(hrp)
+		reportTower(hum, hrp)
 	end
 end
 
@@ -192,6 +212,11 @@ local function onHeartbeat(dt: number)
 		if isGrounded(hum) then
 			fallingSince = nil
 			setPose("idle")
+			-- También cuenta si llegó sin saltar (por ejemplo, cayéndose del borde a una torre más baja)
+			if os.clock() - lastTowerCheck >= TOWER_CHECK_INTERVAL then
+				lastTowerCheck = os.clock()
+				reportTower(hum, hrp)
+			end
 		else
 			fallingSince = fallingSince or os.clock()
 			if os.clock() - (fallingSince :: number) > Config.FallPoseDelay then
@@ -256,7 +281,7 @@ local function onHeartbeat(dt: number)
 		if elapsed >= Config.StumbleDuration then
 			hrp.AssemblyLinearVelocity = Vector3.new(0, current.Y, 0)
 			enterIdle()
-			reportLanding(hrp)
+			reportTower(hum, hrp)
 		else
 			-- Frena de forma gradual; el recorrido total es StumbleDistance
 			local speed = 2 * (Config.StumbleDistance / Config.StumbleDuration) * (1 - elapsed / Config.StumbleDuration)
@@ -285,6 +310,7 @@ local function onCharacterAdded(character: Model)
 	local hrp = character:WaitForChild("HumanoidRootPart") :: BasePart
 	humanoid = hum
 	root = hrp
+	lastReported = 0
 
 	-- Sin salto nativo. Con JumpPower en 0 el botón de salto del celular también se oculta.
 	hum.JumpPower = 0

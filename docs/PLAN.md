@@ -448,3 +448,8 @@ Según el informe anual de Roblox de 2024, **cerca del 80% de los usuarios diari
 - En el aire se estima cuánto falta para tocar una torre y las piernas se preparan justo antes. En los saltos cortos los gestos son más rápidos y más chicos; en los largos se sostiene la pose.
 - La flexión al aterrizar depende de la velocidad de caída (`LandingFullSpeed`, `LandingMinStrength`). Si el jugador camina, enseguida le deja las piernas a la caminata.
 - La caída reemplaza al molinete: manotea con los brazos alternados, patalea y al rato se cansa (`JumpPoses.fall`). Aparece al caminar fuera del borde o, después de un salto, cuando ya bajó `FallMissDepth` studs por debajo de donde saltó y no hay ninguna torre a la vista.
+
+## Arreglo: bonus DOBLE al avanzar una sola torre
+
+- **Causa:** el cliente buscaba la torre con un rayo desde el centro del personaje. Al caer con los pies en el borde, el rayo pasaba por al lado, ese aterrizaje no se avisaba y el salto siguiente se contaba desde la torre anterior (+4 en lugar de +1 y +1). Pasaba lo mismo al caerse caminando a una torre más baja.
+- **Arreglo:** la torre se busca comparando la posición con cada tapa, con un margen para el borde (`TowerEdgeMargin`). Cliente y servidor usan la misma cuenta (`TowerFooting.luau`). Además, se avisa mientras está parado y justo antes de saltar, no solo al aterrizar.

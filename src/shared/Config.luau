@@ -74,6 +74,7 @@ local Config = {
 	} :: { [number]: string },
 
 	-- Puntos
+	TowerEdgeMargin = 1.5, -- studs que el centro del personaje puede quedar afuera de la tapa, parado en el borde
 	MaxSkip = 5, -- máximo de torres que cuenta un solo salto
 	AnnounceMinTowers = 3, -- desde cuántas torres en un salto se avisa en el chat a todos
 
