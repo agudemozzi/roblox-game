@@ -23,6 +23,7 @@ local TowerFooting = require(ReplicatedStorage.Shared.TowerFooting)
 
 local ACTION_NAME = "ChargeJump"
 local LANDING_GRACE = 0.1 -- segundos después de saltar en los que no se detecta aterrizaje
+local TOWER_CHECK_INTERVAL = 0.1 -- cada cuántos segundos se revisa en qué torre está parado
 local COLLISION_SPEED_DIFF = 20 -- si la velocidad real difiere tanto de la nuestra, chocamos con algo
 
 type State = "Idle" | "Charging" | "Airborne" | "Stumbling"
@@ -48,6 +49,7 @@ local stumbleStart = 0
 local poseRemote: RemoteEvent? = nil
 local landedRemote: RemoteEvent? = nil
 local lastReported = 0 -- torre más lejana avisada al servidor en esta partida
+local lastTowerCheck = 0
 type Pose = "idle" | "charging" | "airborne"
 local currentPose: Pose = "idle"
 local fallingSince: number? = nil
@@ -211,7 +213,10 @@ local function onHeartbeat(dt: number)
 			fallingSince = nil
 			setPose("idle")
 			-- También cuenta si llegó sin saltar (por ejemplo, cayéndose del borde a una torre más baja)
-			reportTower(hum, hrp)
+			if os.clock() - lastTowerCheck >= TOWER_CHECK_INTERVAL then
+				lastTowerCheck = os.clock()
+				reportTower(hum, hrp)
+			end
 		else
 			fallingSince = fallingSince or os.clock()
 			if os.clock() - (fallingSince :: number) > Config.FallPoseDelay then
