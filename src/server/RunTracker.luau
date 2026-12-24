@@ -67,7 +67,7 @@ local function checkPosition(player: Player, index: number): string?
 	if not root or not root:IsA("BasePart") or not humanoid or humanoid.Health <= 0 then
 		return "sin personaje vivo"
 	end
-	return TowerFooting.problem(root.Position - tower.center, tower.side)
+	return TowerFooting.problem(root.Position - tower.center, tower.side, tower.sides, tower.yaw)
 end
 
 -- Cada salto se puntúa por lo que avanzó desde la torre donde despegó, no desde la última validada.

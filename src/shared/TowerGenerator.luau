@@ -4,11 +4,15 @@
 
 local Config = require(script.Parent.Config)
 local JumpPhysics = require(script.Parent.JumpPhysics)
+local TowerShapes = require(script.Parent.TowerShapes)
 
 export type TowerData = {
 	index: number,
 	center: Vector3, -- centro de la tapa (la superficie donde se aterriza)
-	side: number, -- lado de la tapa (cuadrada)
+	side: number, -- tamaño de la tapa: raíz de su área
+	sides: number, -- cantidad de lados de la tapa (polígono regular)
+	variant: number, -- cuál de los modelos se usa
+	yaw: number, -- giro de la torre en radianes
 	heading: number, -- dirección del recorrido en radianes (0 = hacia +Z)
 	gap: number, -- hueco entre el borde de la torre anterior y el de esta, en studs
 }
@@ -23,9 +27,9 @@ local function direction(heading: number): Vector3
 	return Vector3.new(math.sin(heading), 0, math.cos(heading))
 end
 
--- Distancia desde el centro de una tapa cuadrada hasta su borde, en la dirección `dir` (unitaria)
-local function boxRadius(side: number, dir: Vector3): number
-	return side / 2 / math.max(math.abs(dir.X), math.abs(dir.Z))
+-- Distancia desde el centro de la tapa hasta su borde, en la dirección `dir` (horizontal)
+local function edgeRadius(tower: TowerData, dir: Vector3): number
+	return TowerShapes.radius(tower.side, tower.sides, tower.yaw, dir)
 end
 
 function TowerGenerator.first(): TowerData
@@ -33,6 +37,9 @@ function TowerGenerator.first(): TowerData
 		index = 0,
 		center = Vector3.new(0, Config.TowerTopY, 0),
 		side = Config.StartTowerSide,
+		sides = TowerShapes.SIDES[1],
+		variant = 1,
+		yaw = 0,
 		heading = 0,
 		gap = 0,
 	}
@@ -84,12 +91,18 @@ function TowerGenerator.nextTower(rng: Random, index: number, prev: TowerData): 
 		-- Hace falta casi carga máxima, que trastabilla: la tapa tiene que dar lugar para eso
 		side = math.max(side, Config.StumbleDistance + 2)
 	end
-	local distance = boxRadius(prev.side, dir) + boxRadius(side, dir) + gap
+	local variant = rng:NextInteger(1, #TowerShapes.SIDES)
+	local sides = TowerShapes.SIDES[variant]
+	local yaw = rng:NextNumber(0, 2 * math.pi)
+	local distance = edgeRadius(prev, dir) + TowerShapes.radius(side, sides, yaw, -dir) + gap
 
 	return {
 		index = index,
 		center = Vector3.new(prev.center.X, topY, prev.center.Z) + dir * distance,
 		side = side,
+		sides = sides,
+		variant = variant,
+		yaw = yaw,
 		heading = heading,
 		gap = gap,
 	}
@@ -113,7 +126,7 @@ function TowerGenerator.verify(count: number, seed: number): (boolean, string?)
 		local offset = tower.center - prev.center
 		local flat = Vector3.new(offset.X, 0, offset.Z)
 		local dir = flat.Unit
-		local gap = flat.Magnitude - boxRadius(prev.side, dir) - boxRadius(tower.side, dir)
+		local gap = flat.Magnitude - edgeRadius(prev, dir) - edgeRadius(tower, -dir)
 		if gap > Config.ReachFraction * range + 0.01 then
 			return false, `torre {i}: demasiado lejos (borde a borde {gap}, alcance {range})`
 		end
@@ -129,10 +142,13 @@ function TowerGenerator.verify(count: number, seed: number): (boolean, string?)
 		for back = 1, 4 do
 			local other = towers[#towers + 1 - back]
 			if other then
-				local limit = (tower.side + other.side) / 2
-				local dx = math.abs(tower.center.X - other.center.X)
-				local dz = math.abs(tower.center.Z - other.center.Z)
-				if dx < limit and dz < limit then
+				local ground = Vector3.new(1, 0, 1)
+				if
+					TowerShapes.overlap(
+						TowerShapes.vertices(tower.center * ground, tower.side, tower.sides, tower.yaw),
+						TowerShapes.vertices(other.center * ground, other.side, other.sides, other.yaw)
+					)
+				then
 					return false, `torre {i}: se superpone con la torre {other.index}`
 				end
 			end

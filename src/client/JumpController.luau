@@ -119,7 +119,10 @@ local function findTowerUnder(hrp: BasePart): number?
 		local index = cap:GetAttribute("Index")
 		if cap:IsA("BasePart") and typeof(index) == "number" then
 			local top = cap.Position + Vector3.new(0, cap.Size.Y / 2, 0)
-			if not TowerFooting.problem(hrp.Position - top, cap.Size.X) then
+			local side = cap:GetAttribute("Side") :: number
+			local sides = cap:GetAttribute("Sides") :: number
+			local yaw = cap:GetAttribute("Yaw") :: number
+			if not TowerFooting.problem(hrp.Position - top, side, sides, yaw) then
 				return index
 			end
 		end

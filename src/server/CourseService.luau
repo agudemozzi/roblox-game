@@ -12,7 +12,6 @@ type TowerData = TowerGenerator.TowerData
 
 local CourseService = {}
 
-local CAP_HEIGHT = 0.5
 local rng = Random.new()
 local courseSeed = 0
 local towers: { [number]: TowerData } = {}
@@ -29,41 +28,42 @@ local function ensureGenerated(upTo: number)
 end
 
 local function makeTower(parent: Instance, data: TowerData): { BasePart }
-	local topY = data.center.Y
-	local floating = data.index >= Config.FloatingFromTower
 	-- Misma semilla por torre: si se borra y se vuelve a crear, queda igual
 	local styleRng = Random.new(courseSeed * 7 + data.index)
-	local theme = TowerStyle.theme(data.index, styleRng)
-	local pieces = TowerStyle.build(parent, data, theme, styleRng, CAP_HEIGHT)
+	local zone = TowerStyle.zone(data.index, styleRng)
+	-- La tapa es donde se aterriza: es la única pieza que se llama Tower<n> y lleva los atributos
+	local pieces, cap = TowerStyle.build(parent, data, zone)
+	cap.Name = `Tower{data.index}`
+	cap:SetAttribute("Index", data.index)
+	cap:SetAttribute("TopY", data.center.Y)
+	cap:SetAttribute("Floating", data.index >= Config.FloatingFromTower)
+	cap:SetAttribute("Side", data.side)
+	cap:SetAttribute("Sides", data.sides)
+	cap:SetAttribute("Yaw", data.yaw)
+	cap.Parent = parent
 
-	-- La tapa es donde se aterriza. La torre 0 usa SpawnLocation para que ahí aparezcan los jugadores.
-	local cap: BasePart
+	-- En la torre 0 aparecen los jugadores
 	if data.index == 0 then
 		local spawn = Instance.new("SpawnLocation")
+		spawn.Name = "Spawn"
+		spawn.Anchored = true
+		spawn.CanCollide = false
+		spawn.CanQuery = false
+		spawn.CanTouch = false
+		spawn.Transparency = 1
 		spawn.Neutral = true
 		spawn.Duration = 0
 		spawn.AllowTeamChangeOnTouch = false
+		spawn.Size = Vector3.new(6, 0.2, 6)
+		spawn.Position = data.center - Vector3.new(0, 0.1, 0)
 		local decal = spawn:FindFirstChildOfClass("Decal")
 		if decal then
 			decal.Transparency = 1
 		end
-		cap = spawn
-	else
-		cap = Instance.new("Part")
+		spawn.Parent = parent
+		table.insert(pieces, spawn)
 	end
-	cap.Name = `Tower{data.index}`
-	cap.Anchored = true
-	cap.Size = Vector3.new(data.side, CAP_HEIGHT, data.side)
-	cap.Position = Vector3.new(data.center.X, topY - CAP_HEIGHT / 2, data.center.Z)
-	cap.Material = theme.topMaterial
-	cap.Color = theme.topColor
-	cap.TopSurface = Enum.SurfaceType.Smooth
-	cap:SetAttribute("Index", data.index)
-	cap:SetAttribute("TopY", topY)
-	cap:SetAttribute("Floating", floating)
-	cap.Parent = parent
 
-	table.insert(pieces, cap)
 	return pieces
 end
 

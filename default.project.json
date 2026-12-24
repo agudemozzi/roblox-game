@@ -26,6 +26,11 @@
           "$path": "src/client"
         }
       }
+    },
+    "ServerStorage": {
+      "TowerAssets": {
+        "$path": "assets/models/towers/TowerAssets.rbxm"
+      }
     }
   }
 }

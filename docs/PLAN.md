@@ -77,7 +77,7 @@ El personaje es propiedad del cliente en la red, así que **el salto se calcula 
 ## 4. Generación de torres
 
 - El recorrido es **infinito** y lo genera el **servidor** en `workspace.Course`, con un `Random` que usa una semilla fija por servidor.
-- Cada torre es un `Part` anclado con los atributos `Index` (0, 1, 2, …) y `TopY`. Arriba lleva una tapa de color distinto para que se note bien dónde hay que caer.
+- Cada torre es una ruina de piedra con tapa redondeada (polígono de 8, 10 o 12 lados, área = lado²; `shared/TowerShapes.luau`). La tapa se llama `Tower<n>` y lleva los atributos `Index`, `TopY`, `Side`, `Sides` y `Yaw`. Los modelos están en `assets/models/towers` (se generan con `kit_ruinas.py` en Blender) y en el juego quedan en `ServerStorage.TowerAssets`.
 - Siempre hay al menos `TowersAhead = 15` torres generadas por delante del jugador que más avanzó. Las que quedan muy atrás de todos se borran, para no acumular partes.
 - La torre 0 es grande (12×12) y sirve de punto de inicio.
 - Las distancias se miden de centro a centro. Como el jugador puede caminar sobre la tapa para acercarse o alejarse, la distancia real del salto la termina de decidir él.
