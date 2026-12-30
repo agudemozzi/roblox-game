@@ -58,7 +58,13 @@ end
 
 -- Crea las piezas de una torre. Devuelve todas y, aparte, la tapa, que el llamador nombra y mete en
 -- `parent` cuando terminó de ponerle sus atributos.
-function TowerStyle.build(parent: Instance, data: TowerData, zoneIndex: number): ({ BasePart }, BasePart)
+-- Con `uniform` también se agranda a lo alto: en una torre gigante (el lobby) las piedras quedarían estiradas.
+function TowerStyle.build(
+	parent: Instance,
+	data: TowerData,
+	zoneIndex: number,
+	uniform: boolean?
+): ({ BasePart }, BasePart)
 	local assets = ServerStorage:WaitForChild("TowerAssets") :: Folder
 	local template = (assets:FindFirstChild("Towers") :: Folder):FindFirstChild(modelName(data)) :: Model
 	local looks = (assets:FindFirstChild("Appearances") :: Folder):FindFirstChild(`Zona{zoneIndex}`) :: Folder
@@ -67,6 +73,7 @@ function TowerStyle.build(parent: Instance, data: TowerData, zoneIndex: number):
 
 	local zone = ZONES[zoneIndex]
 	local scale = data.side / (template:GetAttribute("BaseSide") :: number)
+	local scaleY = if uniform then scale else 1
 	local origin = CFrame.new(data.center) * CFrame.Angles(0, data.yaw, 0)
 
 	local pieces: { BasePart } = {}
@@ -83,8 +90,10 @@ function TowerStyle.build(parent: Instance, data: TowerData, zoneIndex: number):
 
 		local part = source:Clone()
 		local offset = source.Position
-		part.Size = source.Size * Vector3.new(scale, 1, scale)
-		part.CFrame = origin * CFrame.new(offset.X * scale, offset.Y, offset.Z * scale) * source.CFrame.Rotation
+		part.Size = source.Size * Vector3.new(scale, scaleY, scale)
+		part.CFrame = origin
+			* CFrame.new(offset.X * scale, offset.Y * scaleY, offset.Z * scale)
+			* source.CFrame.Rotation
 		part.CastShadow = name == "Cuerpo"
 
 		if name == "Verde" and zone.plants then

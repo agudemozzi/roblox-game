@@ -12,8 +12,12 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local TowerFooting = require(ReplicatedStorage.Shared.TowerFooting)
 local CourseService = require(script.Parent.CourseService)
 local HelmetService = require(script.Parent.HelmetService)
+local LobbyService = require(script.Parent.LobbyService)
+
+export type Mode = "lobby" | "classic"
 
 type RunState = {
+	mode: Mode,
 	current: number, -- torre donde está (la más lejana alcanzada en esta partida)
 	points: number, -- puntos de esta partida
 	best: number, -- récord de puntos de la sesión
@@ -119,7 +123,7 @@ end
 
 local function onLanded(player: Player, index: unknown)
 	local state = states[player]
-	if not state or typeof(index) ~= "number" or index % 1 ~= 0 then
+	if not state or state.mode ~= "classic" or typeof(index) ~= "number" or index % 1 ~= 0 then
 		return
 	end
 	local from = math.max(state.reported, state.current)
@@ -148,17 +152,7 @@ local function onLanded(player: Player, index: unknown)
 	end)
 end
 
-local function onDied(player: Player)
-	local state = states[player]
-	if not state then
-		return
-	end
-	runEndedRemote:FireClient(player, {
-		score = state.points,
-		tower = state.current,
-		best = state.best,
-		isNewBest = state.newBest and state.points > 0,
-	})
+local function resetRun(state: RunState)
 	state.current = 0
 	state.points = 0
 	state.newBest = false
@@ -166,6 +160,41 @@ local function onDied(player: Player)
 	state.reported = 0
 	table.clear(state.pending)
 	syncCourse()
+end
+
+local function onDied(player: Player)
+	local state = states[player]
+	if not state then
+		return
+	end
+	-- Caerse del lobby no es perder una partida: solo reaparece
+	if state.mode == "classic" then
+		runEndedRemote:FireClient(player, {
+			score = state.points,
+			tower = state.current,
+			best = state.best,
+			isNewBest = state.newBest and state.points > 0,
+		})
+	end
+	resetRun(state)
+end
+
+-- Cambia de modo: corta la partida en curso (el récord queda) y define dónde reaparece
+function RunTracker.setMode(player: Player, mode: Mode)
+	local state = states[player]
+	if not state then
+		return
+	end
+	state.mode = mode
+	player.RespawnLocation = if mode == "classic" then CourseService.getSpawn() else LobbyService.getSpawn()
+	player:SetAttribute("Mode", mode)
+	resetRun(state)
+	sendUpdate(player, state, 0, 0)
+end
+
+function RunTracker.getMode(player: Player): Mode?
+	local state = states[player]
+	return if state then state.mode else nil
 end
 
 -- Solo en Studio: atributo numérico "DebugStartTower" en Workspace para arrancar desde esa torre
@@ -195,6 +224,7 @@ local function onCharacterAdded(player: Player, character: Model)
 		local tower = CourseService.getTower(startTower)
 		task.delay(0.5, function()
 			if tower and character.Parent and states[player] == state then
+				RunTracker.setMode(player, "classic")
 				character:PivotTo(CFrame.new(tower.center + Vector3.new(0, 4, 0)))
 				state.current = startTower
 				state.reported = startTower
@@ -228,6 +258,7 @@ function RunTracker.start()
 	local function onPlayerAdded(player: Player)
 		local pointsStat, bestStat = createLeaderstats(player)
 		states[player] = {
+			mode = "lobby",
 			current = 0,
 			points = 0,
 			best = 0,
@@ -237,6 +268,7 @@ function RunTracker.start()
 			pointsStat = pointsStat,
 			bestStat = bestStat,
 		}
+		RunTracker.setMode(player, "lobby")
 		player.CharacterAdded:Connect(function(character)
 			onCharacterAdded(player, character)
 		end)

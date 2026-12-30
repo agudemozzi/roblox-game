@@ -393,7 +393,12 @@ local function timeToLanding(character: Model, root: BasePart): number?
 	end
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = { course }
+	local surfaces: { Instance } = { course }
+	local lobby = workspace:FindFirstChild("Lobby")
+	if lobby then
+		table.insert(surfaces, lobby)
+	end
+	params.FilterDescendantsInstances = surfaces
 	local position = root.Position - Vector3.new(0, humanoid.HipHeight + root.Size.Y / 2, 0)
 	local velocity = root.AssemblyLinearVelocity
 	local gravity = Vector3.new(0, -workspace.Gravity, 0)

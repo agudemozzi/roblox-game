@@ -1,6 +1,6 @@
 --!strict
 -- Las cinemáticas del juego (las reproduce CinematicPlayer):
---   * intro: al entrar, el personaje cae del cielo y aterriza en la torre 0
+--   * intro: al entrar, el personaje cae del cielo y aterriza en el lobby
 --   * casco: antes de la estratósfera, se pone el casco con las dos manos
 --   * quíntuple: festejo canchero con la cámara girando alrededor
 --   * reentrada: al caer desde el espacio, se prende fuego delante del casco
@@ -18,7 +18,7 @@ local Cinematics = {}
 
 local SMOKE_TEXTURE = "rbxasset://textures/particles/smoke_main.dds"
 local FIRE_TEXTURE = "rbxasset://textures/particles/fire_main.dds"
-local INTRO_HEIGHT = 150 -- desde qué altura sobre la torre 0 cae en la intro
+local INTRO_HEIGHT = 150 -- desde qué altura sobre el lobby cae en la intro
 local INTRO_FALL_SPEED = 95
 
 local localPlayer = Players.LocalPlayer
@@ -79,7 +79,7 @@ local function dustBurst(position: Vector3)
 	Debris:AddItem(part, 2)
 end
 
--- 1) Intro: cae del cielo y aterriza en la torre 0
+-- 1) Intro: cae del cielo y aterriza en el lobby
 local function playIntro()
 	local character = localPlayer.Character or localPlayer.CharacterAdded:Wait()
 	local root = character:WaitForChild("HumanoidRootPart", 10)
@@ -87,20 +87,20 @@ local function playIntro()
 	if not root or not root:IsA("BasePart") or not humanoid or not humanoid:IsA("Humanoid") then
 		return
 	end
-	task.wait(0.2) -- que el personaje termine de aparecer en la torre
-	local course = workspace:WaitForChild("Course", 10)
-	local cap = course and course:WaitForChild("Tower0", 10)
+	task.wait(0.2) -- que el personaje termine de aparecer
+	local lobby = workspace:WaitForChild("Lobby", 10)
+	local cap = lobby and lobby:WaitForChild("LobbyCap", 10)
 	if not cap or not cap:IsA("BasePart") or localPlayer.Character ~= character then
 		return
 	end
 	local topY = cap:GetAttribute("TopY")
 	local top = Vector3.new(cap.Position.X, if typeof(topY) == "number" then topY else cap.Position.Y, cap.Position.Z)
-	local facing = Vector3.new(0, 0, 1) -- el recorrido arranca hacia +Z
+	local facing = Vector3.new(0, 0, 1) -- los portales y el recorrido están hacia +Z
 	local startPos = top + Vector3.new(0, INTRO_HEIGHT, 0)
 	root.CFrame = CFrame.lookAt(startPos, startPos + facing)
 	root.AssemblyLinearVelocity = Vector3.zero
 
-	local cameraPos = top + Vector3.new(16, 4, 20) -- de costado y adelante de la torre, mirando para arriba
+	local cameraPos = top + Vector3.new(15, 4, -7) -- de costado y un poco atrás (adelante están los portales)
 	local landedAt: number? = nil
 	local shakeUntil = 0
 
@@ -144,7 +144,7 @@ local function playIntro()
 		end,
 		onEnd = function(skipped: boolean)
 			if skipped and not landedAt and root.Parent then
-				-- Si la saltearon en el aire, lo dejamos directo sobre la torre
+				-- Si la saltearon en el aire, lo dejamos directo en el piso
 				local spot = top + Vector3.new(0, 3.5, 0)
 				root.CFrame = CFrame.lookAt(spot, spot + facing)
 				root.AssemblyLinearVelocity = Vector3.zero

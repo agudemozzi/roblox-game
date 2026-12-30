@@ -342,6 +342,36 @@ Hacer nubes lindas solo con esferas tiene un límite: se ven como bolas, y a la 
 
 **Aceptación:** el récord sobrevive al salir y volver a entrar (requiere publicar el lugar y activar *Enable Studio Access to API Services*). El cartel muestra los mejores puntajes.
 
+- **Ajuste (30/12/2026):** el cartel va en el fondo del lobby, no cerca de la torre 0, y ordena por **la torre más alta alcanzada en el Clásico**, entre los jugadores de todos los servidores.
+
+### Lobby, modos y orden de trabajo (decidido el 30/12/2026)
+
+**Orden:** 1) lobby y jugadores cercanos semitransparentes, 2) récords guardados y cartel global (Fase 3), 3) modo Carrera, 4) tienda.
+
+**1. Lobby**
+- Plataforma grande de piedra, con el mismo estilo que las primeras torres, detrás de la torre 0 y fuera del alcance de un salto. Está en el mismo servidor: se entra a un modo sin pantalla de carga.
+- Un portal por modo: **Clásico** (el recorrido infinito) y **Carrera** (cerrado hasta el paso 3). El fondo queda libre para el cartel y la tienda.
+- Al entrar al juego se aparece en el lobby. Al perder en el Clásico se reaparece directo en la torre 0. Para volver al lobby hay un botón (doble toque, porque termina la partida).
+- El servidor guarda el modo de cada jugador en su atributo `Mode` (`lobby` o `classic`). Código: `LobbyService`, `ModeService` y `LobbyController`.
+- Durante la partida, los otros jugadores se vuelven semitransparentes cuando están cerca o tapan la vista (`NearbyFade`). En el lobby se ven normales.
+- Tamaño de servidor: 10 a 12 jugadores. Se configura al publicar.
+
+**3. Carrera**
+- Recorrido propio, nuevo en cada carrera y separado del Clásico. Largan todos juntos.
+- **Punto de control cada 10 torres** (coincide con las de descanso): al caer se sigue desde el último.
+- Gana el primero que llega a la meta; si se acaba el tiempo, el que llegó más lejos. Valores para empezar a probar: meta en la torre 50 y 5 minutos.
+- Al anotarse se sigue jugando al Clásico hasta que haya al menos 2 anotados.
+
+**4. Tienda**
+- En el lobby. La segunda vida sería solo para el Clásico, para que la carrera no sea pagar para ganar. Falta decidir si una partida con vida comprada cuenta para el top global.
+
+**Aceptación del lobby:**
+- Al entrar, la intro termina en la plataforma, mirando a los dos portales, y no se ve el puntaje.
+- El portal del Clásico lleva a la torre 0; el de Carrera no deja pasar.
+- Al perder en el Clásico se reaparece en la torre 0. Con el botón Lobby (dos toques) se vuelve a la plataforma, también en pleno salto.
+- Caerse del lobby devuelve al lobby, sin cartel de "Perdiste".
+- Con 2 jugadores en el Clásico, el otro se vuelve semitransparente al acercarse y normal al alejarse.
+
 ### Fase 4: Sensación y presentación
 
 - Cámara: la de tercera persona de Roblox (porque se apunta con ella), con zoom limitado entre unos 10 y 25 studs para que la perspectiva sea parecida en cada salto. Es clave para que estimar la distancia se sienta justo.
