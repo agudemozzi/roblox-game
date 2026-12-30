@@ -337,7 +337,7 @@ Hacer nubes lindas solo con esferas tiene un límite: se ven como bolas, y a la 
 ### Fase 3: Guardar progreso y tabla de líderes
 
 - `DataService.luau`: guarda el récord con `UpdateAsync`, carga al entrar y guarda al salir y en `BindToClose`. Con reintentos, y sin perder datos si falla la carga (en ese caso no sobrescribir).
-- ~~`leaderstats` en la lista de jugadores~~: hecho en `RunTracker.luau`, con dos columnas, **Puntos** (partida actual, ordena la lista) y **Récord** (por ahora, el de la sesión). Falta que el récord arranque con el valor guardado.
+- ~~`leaderstats` y tabla de jugadores~~: hecho en `RunTracker.luau` y `ScoreboardController.luau` (tabla propia, siempre a mano, con botón para ocultarla), con dos columnas, **Puntos** (partida actual, ordena la tabla) y **Récord** (por ahora, el de la sesión). Falta que el récord arranque con el valor guardado.
 - `LeaderboardService.luau`: un cartel físico cerca de la torre 0 con el top 10 global (OrderedDataStore, actualizado cada 60 s).
 
 **Aceptación:** el récord sobrevive al salir y volver a entrar (requiere publicar el lugar y activar *Enable Studio Access to API Services*). El cartel muestra los mejores puntajes.

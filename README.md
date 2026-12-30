@@ -62,7 +62,7 @@ El personaje se agacha cuanto más cargás y tiembla al llegar al máximo. Solo 
 3. Editá los archivos en VS Code; los cambios aparecen en Studio al instante.
 4. Probá con **Play** en Studio. Deberías ver en la consola `[Server] Juego iniciado` y `[Client] Hola, ...!`, y tu nombre arriba a la derecha con las columnas *Puntos* y *Récord*.
 
-Para probar con varios jugadores: en la barra de arriba de Studio, abrí el menú de modos de prueba, elegí **Server & Clients** con **2** clientes y apretá Play (o `F7`). Se abre una ventana por jugador y otra del servidor. Para terminar, tocá **End Session** en cualquiera de ellas.
+Para probar con varios jugadores: en la barra de arriba de Studio, abrí el menú de modos de prueba, elegí **Server & Clients** con **2** clientes y apretá Play (o `F7`). Se abre una ventana por jugador y otra del servidor. Para terminar, tocá **End Session** en cualquiera de ellas. La ventana que no está al frente corre a pocos FPS (unos 15), así que el otro jugador se ve entrecortado; mejora subiendo *Maximum Frame Rate* en el menú del juego (Esc → Settings) de las dos ventanas.
 
 > Ojo: Rojo pisa lo que esté en las carpetas que maneja (`Shared`, `Server`, `Client`). Los mapas, modelos y partes que armes a mano en Studio guardalos en el archivo del lugar (o publicalo en Roblox); no se pierden.
 

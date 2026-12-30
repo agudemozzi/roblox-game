@@ -47,8 +47,8 @@ local function syncCourse()
 	CourseService.sync(indices)
 end
 
--- Roblox muestra en la lista de jugadores (arriba a la derecha) los valores que estén dentro de una
--- carpeta llamada exactamente "leaderstats". La lista se ordena por la primera columna.
+-- "leaderstats" es la carpeta donde Roblox espera los puntajes de cada jugador. Se replica a todos, y de
+-- ahí los lee la tabla de arriba a la derecha (ScoreboardController, en el cliente).
 local function createLeaderstats(player: Player): (IntValue, IntValue)
 	local folder = Instance.new("Folder")
 	folder.Name = "leaderstats"
