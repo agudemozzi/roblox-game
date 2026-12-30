@@ -20,6 +20,8 @@ type RunState = {
 	newBest: boolean, -- ¿esta partida ya superó el récord?
 	reported: number, -- última torre que informó el cliente (puede no estar validada todavía)
 	pending: { Hop }, -- saltos informados que esperan validación, en orden
+	pointsStat: IntValue, -- lo que ven todos en la lista de jugadores
+	bestStat: IntValue,
 }
 
 -- Un salto informado por el cliente: de qué torre a qué torre
@@ -43,6 +45,26 @@ local function syncCourse()
 		table.insert(indices, state.current)
 	end
 	CourseService.sync(indices)
+end
+
+-- "leaderstats" es la carpeta donde Roblox espera los puntajes de cada jugador. Se replica a todos, y de
+-- ahí los lee la tabla de arriba a la derecha (ScoreboardController, en el cliente).
+local function createLeaderstats(player: Player): (IntValue, IntValue)
+	local folder = Instance.new("Folder")
+	folder.Name = "leaderstats"
+	local points = Instance.new("IntValue")
+	points.Name = "Puntos"
+	points.Parent = folder
+	local best = Instance.new("IntValue")
+	best.Name = "Récord"
+	best.Parent = folder
+	folder.Parent = player
+	return points, best
+end
+
+local function syncLeaderstats(state: RunState)
+	state.pointsStat.Value = state.points
+	state.bestStat.Value = state.best
 end
 
 local function sendUpdate(player: Player, state: RunState, advanced: number, gained: number)
@@ -84,6 +106,7 @@ local function accept(player: Player, state: RunState, index: number)
 				state.best = state.points
 				state.newBest = true
 			end
+			syncLeaderstats(state)
 			sendUpdate(player, state, advanced, gained)
 			HelmetService.update(player, state.current, Config.HelmetCinematicDelay)
 			if advanced >= Config.AnnounceMinTowers then
@@ -139,6 +162,7 @@ local function onDied(player: Player)
 	state.current = 0
 	state.points = 0
 	state.newBest = false
+	syncLeaderstats(state)
 	state.reported = 0
 	table.clear(state.pending)
 	syncCourse()
@@ -202,7 +226,17 @@ function RunTracker.start()
 	landedRemote.OnServerEvent:Connect(onLanded)
 
 	local function onPlayerAdded(player: Player)
-		states[player] = { current = 0, points = 0, best = 0, newBest = false, reported = 0, pending = {} }
+		local pointsStat, bestStat = createLeaderstats(player)
+		states[player] = {
+			current = 0,
+			points = 0,
+			best = 0,
+			newBest = false,
+			reported = 0,
+			pending = {},
+			pointsStat = pointsStat,
+			bestStat = bestStat,
+		}
 		player.CharacterAdded:Connect(function(character)
 			onCharacterAdded(player, character)
 		end)
