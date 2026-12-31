@@ -20,7 +20,8 @@ type RunState = {
 	mode: Mode,
 	current: number, -- torre donde está (la más lejana alcanzada en esta partida)
 	points: number, -- puntos de esta partida
-	best: number, -- récord de puntos de la sesión
+	best: number, -- récord de puntos (el guardado, cuando termina de cargar)
+	debug: boolean, -- arrancó con DebugStartTower: sus récords no se guardan
 	newBest: boolean, -- ¿esta partida ya superó el récord?
 	reported: number, -- última torre que informó el cliente (puede no estar validada todavía)
 	pending: { Hop }, -- saltos informados que esperan validación, en orden
@@ -37,6 +38,7 @@ local VALIDATION_INTERVAL = 0.1
 local VALIDATION_TIMEOUT = 1.5 -- la posición del cliente le llega al servidor con retraso: esperamos a verla
 
 local states: { [Player]: RunState } = {}
+local recordListener: ((player: Player, points: number, tower: number) -> ())? = nil
 
 local landedRemote = Remotes.get("Landed")
 local runUpdateRemote = Remotes.get("RunUpdate")
@@ -111,6 +113,10 @@ local function accept(player: Player, state: RunState, index: number)
 				state.newBest = true
 			end
 			syncLeaderstats(state)
+			local listener = recordListener
+			if listener and not state.debug then
+				listener(player, state.points, state.current)
+			end
 			sendUpdate(player, state, advanced, gained)
 			HelmetService.update(player, state.current, Config.HelmetCinematicDelay)
 			if advanced >= Config.AnnounceMinTowers then
@@ -192,6 +198,23 @@ function RunTracker.setMode(player: Player, mode: Mode)
 	sendUpdate(player, state, 0, 0)
 end
 
+-- Avisa los puntos y la torre de la partida cada vez que alguien avanza (DataService decide si es récord)
+function RunTracker.onRecord(listener: (player: Player, points: number, tower: number) -> ())
+	recordListener = listener
+end
+
+-- Récord guardado de otras veces. Puede llegar cuando el jugador ya está jugando.
+function RunTracker.applySavedBest(player: Player, best: number)
+	local state = states[player]
+	if not state or best <= state.best then
+		return
+	end
+	state.best = best
+	state.newBest = false
+	syncLeaderstats(state)
+	sendUpdate(player, state, 0, 0)
+end
+
 function RunTracker.getMode(player: Player): Mode?
 	local state = states[player]
 	return if state then state.mode else nil
@@ -226,6 +249,7 @@ local function onCharacterAdded(player: Player, character: Model)
 			if tower and character.Parent and states[player] == state then
 				RunTracker.setMode(player, "classic")
 				character:PivotTo(CFrame.new(tower.center + Vector3.new(0, 4, 0)))
+				state.debug = true
 				state.current = startTower
 				state.reported = startTower
 				table.clear(state.pending)
@@ -262,6 +286,7 @@ function RunTracker.start()
 			current = 0,
 			points = 0,
 			best = 0,
+			debug = false,
 			newBest = false,
 			reported = 0,
 			pending = {},

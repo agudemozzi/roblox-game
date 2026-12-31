@@ -337,11 +337,12 @@ Hacer nubes lindas solo con esferas tiene un límite: se ven como bolas, y a la 
 ### Fase 3: Guardar progreso y tabla de líderes
 
 - `DataService.luau`: guarda el récord con `UpdateAsync`, carga al entrar y guarda al salir y en `BindToClose`. Con reintentos, y sin perder datos si falla la carga (en ese caso no sobrescribir).
-- ~~`leaderstats` y tabla de jugadores~~: hecho en `RunTracker.luau` y `ScoreboardController.luau` (tabla propia, siempre a mano, con botón para ocultarla), con dos columnas, **Puntos** (partida actual, ordena la tabla) y **Récord** (por ahora, el de la sesión). Falta que el récord arranque con el valor guardado.
+- ~~`leaderstats` y tabla de jugadores~~: hecho en `RunTracker.luau` y `ScoreboardController.luau` (tabla propia, siempre a mano, con botón para ocultarla), con dos columnas, **Puntos** (partida actual, ordena la tabla) y **Récord**.
 - `LeaderboardService.luau`: un cartel físico cerca de la torre 0 con el top 10 global (OrderedDataStore, actualizado cada 60 s).
 
 **Aceptación:** el récord sobrevive al salir y volver a entrar (requiere publicar el lugar y activar *Enable Studio Access to API Services*). El cartel muestra los mejores puntajes.
 
+- **Hecho (31/12/2026)** en `DataService.luau` y `LeaderboardService.luau`. Siempre se guarda el mayor entre lo guardado y lo nuevo, así una carga fallida no pisa nada. Lo jugado en Studio va a un guardado aparte, y con `DebugStartTower` no se guarda.
 - **Ajuste (30/12/2026):** el cartel va en el fondo del lobby, no cerca de la torre 0, y ordena por **la torre más alta alcanzada en el Clásico**, entre los jugadores de todos los servidores.
 
 ### Lobby, modos y orden de trabajo (decidido el 30/12/2026)
@@ -354,6 +355,7 @@ Hacer nubes lindas solo con esferas tiene un límite: se ven como bolas, y a la 
 - Al entrar al juego se aparece en el lobby. Al perder en el Clásico se reaparece directo en la torre 0. Para volver al lobby hay un botón (doble toque, porque termina la partida).
 - El servidor guarda el modo de cada jugador en su atributo `Mode` (`lobby` o `classic`). Código: `LobbyService`, `ModeService` y `LobbyController`.
 - Durante la partida, los otros jugadores se vuelven semitransparentes cuando están cerca o tapan la vista (`NearbyFade`). En el lobby se ven normales.
+- **Rediseño pendiente (31/12/2026):** plataforma más grande y con más detalles, y portales menos cuadrados. Se modela en Blender a partir de imágenes de referencia. El recorrido del Clásico se sigue viendo desde el lobby.
 - Tamaño de servidor: 10 a 12 jugadores. Se configura al publicar.
 
 **3. Carrera**

@@ -79,6 +79,16 @@ selene src     # busca errores comunes
 rojo build -o game.rbxl
 ```
 
+## Récords guardados
+
+Los récords y el cartel del lobby usan los DataStores de Roblox, que solo funcionan con el juego publicado (puede ser privado). Para probarlos en Studio:
+
+1. **File → Publish to Roblox**.
+2. **Game Settings → Security → Enable Studio Access to API Services**, y guardá.
+3. Probá con **Play** normal: los jugadores de prueba de *Server & Clients* no se guardan.
+
+Lo jugado en Studio se guarda aparte y no aparece en el ranking real. El cartel se actualiza cada minuto.
+
 ## Sonidos
 
 Los sonidos del juego están en `assets/sounds` (marimba: `bonus_2` a `bonus_5` para los saltos múltiples y `land` para cada punto normal). Roblox necesita que estén subidos a tu cuenta:

@@ -86,6 +86,8 @@ local Config = {
 	LobbyDistance = 110, -- studs entre su centro y la torre 0: tiene que quedar fuera del alcance de un salto
 	LobbyPortalOffset = 9.5, -- studs desde el centro hasta los portales
 
+	LobbyBoardOffset = Vector3.new(10, 0, -8), -- dónde va el cartel de récords, desde el centro
+
 	-- Otros jugadores cerca, durante la partida
 	NearbyTransparency = 0.7, -- 0 = se ven normales, 1 = invisibles
 	NearbyFadeStart = 6, -- studs: más cerca que esto, transparencia completa
