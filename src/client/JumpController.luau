@@ -26,6 +26,12 @@ local ACTION_NAME = "ChargeJump"
 local LANDING_GRACE = 0.1 -- segundos después de saltar en los que no se detecta aterrizaje
 local TOWER_CHECK_INTERVAL = 0.1 -- cada cuántos segundos se revisa en qué torre está parado
 local COLLISION_SPEED_DIFF = 20 -- si la velocidad real difiere tanto de la nuestra, chocamos con algo
+-- Un choque suave no llega a esa diferencia: seguiríamos empujando contra la pared y el roce sostendría al
+-- personaje en el aire para siempre. Se nota porque deja de acelerar hacia abajo.
+local STALL_TIME = 0.1 -- segundos sin acelerar hacia abajo para darlo por trabado: se deja de empujar
+local STALL_FRAMES = 3 -- y cuadros seguidos, para no confundirlo con un tirón de la computadora
+local STALL_ESCAPE_TIME = 0.4 -- si aun así no cae, se lo separa de la pared
+local STALL_ESCAPE_SPEED = 8 -- studs/s
 
 type State = "Idle" | "Charging" | "Airborne" | "Stumbling"
 
@@ -45,6 +51,9 @@ local baseHorizontal = Vector3.zero -- velocidad horizontal del lanzamiento
 local airDelta = Vector3.zero -- corrección acumulada con el control en el aire
 local lastSetHorizontal = Vector3.zero
 local collided = false
+local lastFallSpeed = 0 -- velocidad vertical en el cuadro anterior
+local stalledFor = 0
+local stalledFrames = 0
 local stumbleDirection = Vector3.zero
 local stumbleStart = 0
 local poseRemote: RemoteEvent? = nil
@@ -172,6 +181,9 @@ local function releaseCharge()
 	airDelta = Vector3.zero
 	lastSetHorizontal = baseHorizontal
 	collided = false
+	lastFallSpeed = velocity.Y
+	stalledFor = 0
+	stalledFrames = 0
 
 	state = "Airborne"
 	setPose("airborne")
@@ -254,6 +266,23 @@ local function onHeartbeat(dt: number)
 		end
 	elseif state == "Airborne" then
 		local current = hrp.AssemblyLinearVelocity
+
+		-- En el aire, la gravedad siempre acelera hacia abajo. Si no lo hace, algo lo está sosteniendo.
+		if current.Y - lastFallSpeed > -0.5 * workspace.Gravity * dt then
+			stalledFor += dt
+			stalledFrames += 1
+		else
+			stalledFor = 0
+			stalledFrames = 0
+		end
+		lastFallSpeed = current.Y
+		if stalledFrames >= STALL_FRAMES and stalledFor >= STALL_TIME and not FallController.isFalling() then
+			collided = true
+			if stalledFor >= STALL_ESCAPE_TIME and baseHorizontal.Magnitude > 0.1 then
+				local away = -baseHorizontal.Unit * STALL_ESCAPE_SPEED
+				hrp.AssemblyLinearVelocity = Vector3.new(away.X, current.Y, away.Z)
+			end
+		end
 
 		if not collided then
 			-- Si algo nos frenó o desvió (chocamos con una torre), dejamos de forzar la velocidad
