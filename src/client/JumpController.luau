@@ -30,8 +30,13 @@ local COLLISION_SPEED_DIFF = 20 -- si la velocidad real difiere tanto de la nues
 -- personaje en el aire para siempre. Se nota porque deja de acelerar hacia abajo.
 local STALL_TIME = 0.1 -- segundos sin acelerar hacia abajo para darlo por trabado: se deja de empujar
 local STALL_FRAMES = 3 -- y cuadros seguidos, para no confundirlo con un tirón de la computadora
-local STALL_ESCAPE_TIME = 0.4 -- si aun así no cae, se lo separa de la pared
-local STALL_ESCAPE_SPEED = 8 -- studs/s
+
+-- Si el cuerpo queda apoyado en el filo de una torre con los pies colgando, Roblox no lo cuenta como piso
+-- y el personaje se quedaba ahí para siempre: lo soltamos hacia afuera para que caiga.
+local HANG_SPEED = 1 -- studs/s: en el aire y más lento que esto, está enganchado
+local HANG_DELAY = 0.15 -- segundos enganchado antes de soltarlo
+local HANG_PUSH_SPEED = 14 -- studs/s hacia afuera de la torre
+local HANG_PUSH_TIME = 0.35
 
 type State = "Idle" | "Charging" | "Airborne" | "Stumbling"
 
@@ -63,6 +68,9 @@ local lastTowerCheck = 0
 type Pose = "idle" | "charging" | "airborne"
 local currentPose: Pose = "idle"
 local fallingSince: number? = nil
+local hangingSince: number? = nil
+local hangPushUntil = 0
+local hangPushDirection = Vector3.zero
 
 local function flatten(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
@@ -222,11 +230,58 @@ local function onLanded(hum: Humanoid, hrp: BasePart)
 	end
 end
 
+-- Hacia dónde soltar a alguien enganchado: en contra del centro de la torre más cercana
+local function awayFromTower(hrp: BasePart): Vector3
+	local away = -flatten(hrp.CFrame.LookVector)
+	local nearest = math.huge
+	local course = ActiveCourse.get()
+	if course then
+		for _, cap in course:GetChildren() do
+			if cap:IsA("BasePart") and cap:GetAttribute("Index") then
+				local offset = flatten(hrp.Position - cap.Position)
+				if offset.Magnitude < nearest and offset.Magnitude < cap.Size.Magnitude then
+					nearest = offset.Magnitude
+					away = offset
+				end
+			end
+		end
+	end
+	return if away.Magnitude > 1e-3 then away.Unit else Vector3.zAxis
+end
+
+local function releaseFromEdge(hum: Humanoid, hrp: BasePart)
+	if isGrounded(hum) then
+		hangingSince = nil
+		hangPushUntil = 0
+		return
+	end
+	local now = os.clock()
+	if now < hangPushUntil then
+		local push = hangPushDirection * HANG_PUSH_SPEED
+		hrp.AssemblyLinearVelocity = Vector3.new(push.X, hrp.AssemblyLinearVelocity.Y, push.Z)
+		return
+	end
+	if hrp.Anchored or hrp.AssemblyLinearVelocity.Magnitude > HANG_SPEED then
+		hangingSince = nil
+		return
+	end
+	local since = hangingSince or now
+	hangingSince = since
+	if now - since >= HANG_DELAY then
+		hangingSince = nil
+		collided = true -- que el salto no lo vuelva a empujar contra la torre
+		hangPushDirection = awayFromTower(hrp)
+		hangPushUntil = now + HANG_PUSH_TIME
+	end
+end
+
 local function onHeartbeat(dt: number)
 	local hum, hrp = humanoid, root
 	if not hum or not hrp or hum.Health <= 0 then
 		return
 	end
+
+	releaseFromEdge(hum, hrp)
 
 	if state == "Idle" then
 		-- Si se cae caminando (sin haber saltado), también agita los brazos
@@ -277,11 +332,7 @@ local function onHeartbeat(dt: number)
 		end
 		lastFallSpeed = current.Y
 		if stalledFrames >= STALL_FRAMES and stalledFor >= STALL_TIME and not FallController.isFalling() then
-			collided = true
-			if stalledFor >= STALL_ESCAPE_TIME and baseHorizontal.Magnitude > 0.1 then
-				local away = -baseHorizontal.Unit * STALL_ESCAPE_SPEED
-				hrp.AssemblyLinearVelocity = Vector3.new(away.X, current.Y, away.Z)
-			end
+			collided = true -- si aun así no cae, lo suelta releaseFromEdge
 		end
 
 		if not collided then
