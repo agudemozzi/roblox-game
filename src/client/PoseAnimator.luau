@@ -387,6 +387,7 @@ end
 -- Segundos que faltan para tocar una torre siguiendo la trayectoria actual, o nil si no se ve ninguna
 local function timeToLanding(character: Model, root: BasePart): number?
 	local course = workspace:FindFirstChild("Course")
+	local raceCourse = workspace:FindFirstChild("RaceCourse")
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if not course or not humanoid then
 		return nil
@@ -394,6 +395,9 @@ local function timeToLanding(character: Model, root: BasePart): number?
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
 	local surfaces: { Instance } = { course }
+	if raceCourse then
+		table.insert(surfaces, raceCourse)
+	end
 	local lobby = workspace:FindFirstChild("Lobby")
 	if lobby then
 		table.insert(surfaces, lobby)

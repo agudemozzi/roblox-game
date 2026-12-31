@@ -17,6 +17,7 @@ local TweenService = game:GetService("TweenService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Fall = require(ReplicatedStorage.Shared.Fall)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local ActiveCourse = require(script.Parent.ActiveCourse)
 local Cinematics = require(script.Parent.Cinematics)
 local CloudController = require(script.Parent.CloudController)
 local EnvironmentController = require(script.Parent.EnvironmentController)
@@ -46,13 +47,6 @@ local falling: FallState? = nil
 local flash: Frame
 local windPart: Part
 local wind: ParticleEmitter
-
-local function towerTopY(index: number): number?
-	local course = workspace:FindFirstChild("Course")
-	local cap = course and course:FindFirstChild(`Tower{index}`)
-	local topY = cap and cap:GetAttribute("TopY")
-	return if typeof(topY) == "number" then topY else nil
-end
 
 local function lerp(a: number, b: number, t: number): number
 	return a + (b - a) * t
@@ -117,7 +111,7 @@ local function update(dt: number)
 
 	local state = falling
 	if not state then
-		local topY = towerTopY(currentTower)
+		local topY = ActiveCourse.towerTopY(currentTower)
 		if topY and humanoid.FloorMaterial == Enum.Material.Air and root.Position.Y < topY - Config.FallLostDepth then
 			startFalling(root, humanoid, topY)
 			state = falling

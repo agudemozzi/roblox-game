@@ -6,7 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local TowerGenerator = require(ReplicatedStorage.Shared.TowerGenerator)
-local TowerStyle = require(script.Parent.TowerStyle)
+local TowerBuilder = require(script.Parent.TowerBuilder)
 
 type TowerData = TowerGenerator.TowerData
 
@@ -25,47 +25,6 @@ local function ensureGenerated(upTo: number)
 		towers[index] = TowerGenerator.nextTower(rng, index, towers[highestGenerated])
 		highestGenerated = index
 	end
-end
-
-local function makeTower(parent: Instance, data: TowerData): { BasePart }
-	-- Misma semilla por torre: si se borra y se vuelve a crear, queda igual
-	local styleRng = Random.new(courseSeed * 7 + data.index)
-	local zone = TowerStyle.zone(data.index, styleRng)
-	-- La tapa es donde se aterriza: es la única pieza que se llama Tower<n> y lleva los atributos
-	local pieces, cap = TowerStyle.build(parent, data, zone)
-	cap.Name = `Tower{data.index}`
-	cap:SetAttribute("Index", data.index)
-	cap:SetAttribute("TopY", data.center.Y)
-	cap:SetAttribute("Floating", data.index >= Config.FloatingFromTower)
-	cap:SetAttribute("Side", data.side)
-	cap:SetAttribute("Sides", data.sides)
-	cap:SetAttribute("Yaw", data.yaw)
-	cap.Parent = parent
-
-	-- En la torre 0 reaparecen los que están jugando al Clásico (ver RunTracker.setMode)
-	if data.index == 0 then
-		local spawn = Instance.new("SpawnLocation")
-		spawn.Name = "Spawn"
-		spawn.Anchored = true
-		spawn.CanCollide = false
-		spawn.CanQuery = false
-		spawn.CanTouch = false
-		spawn.Transparency = 1
-		spawn.Neutral = true
-		spawn.Duration = 0
-		spawn.AllowTeamChangeOnTouch = false
-		spawn.Size = Vector3.new(6, 0.2, 6)
-		-- Mirando hacia el recorrido (+Z)
-		spawn.CFrame = CFrame.new(data.center - Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, math.pi, 0)
-		local decal = spawn:FindFirstChildOfClass("Decal")
-		if decal then
-			decal.Transparency = 1
-		end
-		spawn.Parent = parent
-		table.insert(pieces, spawn)
-	end
-
-	return pieces
 end
 
 function CourseService.build()
@@ -148,7 +107,12 @@ function CourseService.sync(focusIndices: { number })
 	end
 	for index in wanted do
 		if not built[index] then
-			built[index] = makeTower(parent, towers[index])
+			local pieces = TowerBuilder.build(parent, towers[index], courseSeed)
+			if index == 0 then
+				-- En la torre 0 reaparecen los que están jugando al Clásico, mirando hacia el recorrido (+Z)
+				table.insert(pieces, TowerBuilder.makeSpawn(parent, "Spawn", towers[0].center, Vector3.zAxis))
+			end
+			built[index] = pieces
 		end
 	end
 end

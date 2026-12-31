@@ -14,17 +14,28 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local LobbyLayout = require(script.Parent.LobbyLayout)
 local LobbyStyle = require(script.Parent.LobbyStyle)
 
-export type PortalMode = "classic"
+export type PortalMode = "classic" | "race"
 
 local LobbyService = {}
 
 local FLOOR_THICKNESS = 4
 local PORTAL_DEPTH = 1.5 -- a cuántos studs del plano del portal se activa
 local PORTAL_HEIGHT = LobbyLayout.PortalSpring + LobbyLayout.PortalWidth / 2
+local RACE_PORTAL_DEPTH = 3 -- el de carrera no se atraviesa: alcanza con pararse adelante
 local SIGN_HEIGHT = 14.6 -- del cartel, sobre la base del portal
 local SWIRL_HEIGHT = 4.9 -- centro del remolino, sobre la base del portal
 -- Mallas que giran en cada cliente (LobbyEffects) y a qué velocidad, en radianes por segundo
 local SPIN = { EnergiaA = 0.5, EnergiaB = 0.85 }
+
+-- En el modelo, el arco de la derecha viene tapiado y con las runas apagadas. Es el de la Carrera: no se ponen
+-- las piedras del medio, se encienden las runas y se copia el remolino del otro, en naranja.
+local SEALED_STONES = { Sello1 = true, Sello2 = true }
+local RACE_COLORS = {
+	RunasApagadas = Color3.fromRGB(255, 170, 60),
+	EnergiaFondo = Color3.fromRGB(190, 60, 20),
+	EnergiaA = Color3.fromRGB(240, 120, 30),
+	EnergiaB = Color3.fromRGB(255, 205, 90),
+}
 
 local origin = CFrame.new(0, Config.TowerTopY, -Config.LobbyDistance)
 local spawnLocation: SpawnLocation? = nil
@@ -44,6 +55,13 @@ local function invisiblePart(name: string, size: Vector3, frame: CFrame, solid: 
 	return part
 end
 
+local function placeSwirl(part: BasePart, portal: CFrame, offset: CFrame, speed: number)
+	local center = origin * portal * CFrame.new(0, SWIRL_HEIGHT, 0)
+	part.CFrame = center * offset
+	part:SetAttribute("SpinSpeed", speed)
+	part:SetAttribute("SpinCenter", center)
+end
+
 local function buildModel(parent: Instance)
 	local template = ServerStorage:FindFirstChild("LobbyAssets")
 	if not template then
@@ -54,7 +72,7 @@ local function buildModel(parent: Instance)
 
 	for _, source in template:GetDescendants() do
 		local look = LobbyStyle[source.Name]
-		if not source:IsA("BasePart") or not look then
+		if not source:IsA("BasePart") or not look or SEALED_STONES[source.Name] then
 			continue
 		end
 		local part = source:Clone()
@@ -69,15 +87,28 @@ local function buildModel(parent: Instance)
 			towerLooks.Pared:Clone().Parent = part
 		end
 
+		local raceColor = RACE_COLORS[source.Name]
+		if source.Name == "RunasApagadas" then
+			part.Color = raceColor
+			part.Material = Enum.Material.Neon
+		end
+
 		local spin = SPIN[source.Name]
 		if spin then
-			-- El remolino se modela apoyado en el origen: va al centro del portal
-			local center = origin * LobbyLayout.ActivePortal * CFrame.new(0, SWIRL_HEIGHT, 0)
-			part.CFrame = center * source.CFrame
-			part:SetAttribute("SpinSpeed", spin)
-			part:SetAttribute("SpinCenter", center)
+			-- El remolino se modela apoyado en el origen: va al centro de cada portal
+			placeSwirl(part, LobbyLayout.ActivePortal, source.CFrame, spin)
+			local copy = part:Clone()
+			copy.Color = raceColor
+			placeSwirl(copy, LobbyLayout.SealedPortal, source.CFrame, spin)
+			copy.Parent = parent
 		else
 			part.CFrame = origin * source.CFrame
+			if source.Name == "EnergiaFondo" then
+				local copy = part:Clone()
+				copy.Color = raceColor
+				copy.CFrame = origin * LobbyLayout.SealedPortal * LobbyLayout.ActivePortal:ToObjectSpace(source.CFrame)
+				copy.Parent = parent
+			end
 		end
 		part.Parent = parent
 	end
@@ -149,8 +180,9 @@ function LobbyService.build()
 
 	local active, sealed = LobbyLayout.ActivePortal, LobbyLayout.SealedPortal
 	makeSign(folder, active, "CLÁSICO", "Llegá lo más lejos que puedas", Color3.new(1, 1, 1))
-	makeSign(folder, sealed, "CARRERA", "Próximamente", Color3.fromRGB(190, 190, 195))
+	makeSign(folder, sealed, "CARRERA", `El primero en llegar a la torre {Config.RaceGoalTower}`, Color3.new(1, 1, 1))
 	makeLight(folder, origin * active * CFrame.new(0, SWIRL_HEIGHT, 2.5), Color3.fromRGB(90, 200, 255), 18)
+	makeLight(folder, origin * sealed * CFrame.new(0, SWIRL_HEIGHT, 2.5), Color3.fromRGB(255, 150, 60), 18)
 
 	for _, position in LobbyLayout.Braziers do
 		local anchor = makeLight(folder, origin * CFrame.new(position), Color3.fromRGB(255, 160, 80), 16)
@@ -181,16 +213,20 @@ function LobbyService.getSpawn(): SpawnLocation?
 	return spawnLocation
 end
 
--- Modo del portal que está atravesando alguien parado en `position`, o nil
-function LobbyService.portalAt(position: Vector3): PortalMode?
-	local point = (origin * LobbyLayout.ActivePortal):PointToObjectSpace(position)
-	if
-		math.abs(point.X) < LobbyLayout.PortalWidth / 2
-		and math.abs(point.Z) < PORTAL_DEPTH
+local function inPortal(position: Vector3, portal: CFrame, depth: number): boolean
+	local point = (origin * portal):PointToObjectSpace(position)
+	return math.abs(point.X) < LobbyLayout.PortalWidth / 2
+		and math.abs(point.Z) < depth
 		and point.Y > 0
 		and point.Y < PORTAL_HEIGHT
-	then
+end
+
+-- Modo del portal en el que está alguien parado en `position`, o nil
+function LobbyService.portalAt(position: Vector3): PortalMode?
+	if inPortal(position, LobbyLayout.ActivePortal, PORTAL_DEPTH) then
 		return "classic"
+	elseif inPortal(position, LobbyLayout.SealedPortal, RACE_PORTAL_DEPTH) then
+		return "race"
 	end
 	return nil
 end

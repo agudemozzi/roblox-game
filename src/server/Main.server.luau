@@ -13,6 +13,7 @@ local DataService = require(script.Parent.DataService)
 local LeaderboardService = require(script.Parent.LeaderboardService)
 local LobbyService = require(script.Parent.LobbyService)
 local ModeService = require(script.Parent.ModeService)
+local RaceService = require(script.Parent.RaceService)
 local RunTracker = require(script.Parent.RunTracker)
 
 Players.RespawnTime = Config.RespawnTime
@@ -20,6 +21,7 @@ CourseService.build()
 LobbyService.build()
 RunTracker.start()
 ModeService.start()
+RaceService.start()
 DataService.start()
 LeaderboardService.start()
 
@@ -79,7 +81,7 @@ task.spawn(function()
 			local character = player.Character
 			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 			local root = character and character:FindFirstChild("HumanoidRootPart")
-			local tower = CourseService.getTower(RunTracker.getCurrentTower(player))
+			local tower = RunTracker.getTower(player)
 			if humanoid and root and root:IsA("BasePart") and tower and humanoid.Health > 0 then
 				local killY = Fall.killY(tower.center.Y, tower.index)
 				if root.Position.Y < killY then

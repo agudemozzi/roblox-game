@@ -267,6 +267,21 @@ function ScoreboardController.start()
 		setOpen(not panel.Visible)
 	end
 	button.Activated:Connect(toggle)
+
+	-- En la carrera nadie suma puntos y las posiciones tienen su propia lista (RaceHud): la tabla se guarda
+	-- sola, así no tapa el tiempo, y al salir vuelve a como estaba. El botón la sigue abriendo.
+	local openBeforeRace = true
+	local wasRacing = false
+	localPlayer:GetAttributeChangedSignal("Mode"):Connect(function()
+		local racing = localPlayer:GetAttribute("Mode") == "race"
+		if racing and not wasRacing then
+			openBeforeRace = panel.Visible
+			setOpen(false)
+		elseif wasRacing and not racing then
+			setOpen(openBeforeRace)
+		end
+		wasRacing = racing
+	end)
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 		if input.KeyCode == Enum.KeyCode.Tab and not processed then
 			toggle()

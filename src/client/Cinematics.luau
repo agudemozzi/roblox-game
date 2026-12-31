@@ -315,7 +315,7 @@ function Cinematics.start()
 		end
 		if previous < Config.HelmetFromTower and tower >= Config.HelmetFromTower then
 			playHelmet()
-		elseif advanced >= 5 then
+		elseif advanced >= 5 and localPlayer:GetAttribute("Mode") == "classic" then -- en la carrera haría perder tiempo
 			playCelebration()
 		end
 	end)

@@ -44,7 +44,7 @@ end
 local function update(dt: number)
 	local camera = workspace.CurrentCamera
 	local localRoot = rootOf(localPlayer.Character)
-	local playing = localPlayer:GetAttribute("Mode") == "classic"
+	local playing = localPlayer:GetAttribute("Mode") ~= "lobby"
 	local now = os.clock()
 
 	for _, player in Players:GetPlayers() do

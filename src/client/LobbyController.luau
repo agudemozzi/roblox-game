@@ -33,7 +33,7 @@ function LobbyController.start()
 	end
 
 	local function press()
-		if localPlayer:GetAttribute("Mode") ~= "classic" then
+		if localPlayer:GetAttribute("Mode") == "lobby" then
 			return
 		end
 		if confirming then
@@ -55,7 +55,7 @@ function LobbyController.start()
 	button = ScoreboardController.addButton("Lobby", BUTTON_TEXT, 84, press)
 
 	local function onModeChanged()
-		button.Visible = localPlayer:GetAttribute("Mode") == "classic"
+		button.Visible = localPlayer:GetAttribute("Mode") ~= "lobby"
 		stopConfirming()
 	end
 	localPlayer:GetAttributeChangedSignal("Mode"):Connect(onModeChanged)
@@ -67,7 +67,8 @@ function LobbyController.start()
 		end
 	end)
 
-	-- Al volver al lobby, la cámara arranca detrás del personaje para que se vean los portales.
+	-- Al volver al lobby, la cámara arranca detrás del personaje para que se vean los portales. En la carrera
+	-- también, tanto en la largada como en los puntos de control: así ya se mira hacia la torre siguiente.
 	-- La primera vez no hace falta: la acomoda la intro.
 	localPlayer.CharacterAdded:Connect(function(character: Model)
 		local root = character:WaitForChild("HumanoidRootPart", 10)
@@ -78,7 +79,7 @@ function LobbyController.start()
 			not root
 			or not root:IsA("BasePart")
 			or not camera
-			or localPlayer:GetAttribute("Mode") ~= "lobby"
+			or localPlayer:GetAttribute("Mode") == "classic"
 			or CinematicPlayer.isPlaying()
 		then
 			return

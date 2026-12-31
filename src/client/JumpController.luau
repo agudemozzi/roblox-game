@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local JumpPhysics = require(ReplicatedStorage.Shared.JumpPhysics)
+local ActiveCourse = require(script.Parent.ActiveCourse)
 local CinematicPlayer = require(script.Parent.CinematicPlayer)
 local FallController = require(script.Parent.FallController)
 local PoseAnimator = require(script.Parent.PoseAnimator)
@@ -25,6 +26,17 @@ local ACTION_NAME = "ChargeJump"
 local LANDING_GRACE = 0.1 -- segundos después de saltar en los que no se detecta aterrizaje
 local TOWER_CHECK_INTERVAL = 0.1 -- cada cuántos segundos se revisa en qué torre está parado
 local COLLISION_SPEED_DIFF = 20 -- si la velocidad real difiere tanto de la nuestra, chocamos con algo
+-- Un choque suave no llega a esa diferencia: seguiríamos empujando contra la pared y el roce sostendría al
+-- personaje en el aire para siempre. Se nota porque deja de acelerar hacia abajo.
+local STALL_TIME = 0.1 -- segundos sin acelerar hacia abajo para darlo por trabado: se deja de empujar
+local STALL_FRAMES = 3 -- y cuadros seguidos, para no confundirlo con un tirón de la computadora
+
+-- Si el cuerpo queda apoyado en el filo de una torre con los pies colgando, Roblox no lo cuenta como piso
+-- y el personaje se quedaba ahí para siempre: lo soltamos hacia afuera para que caiga.
+local HANG_SPEED = 1 -- studs/s: en el aire y más lento que esto, está enganchado
+local HANG_DELAY = 0.15 -- segundos enganchado antes de soltarlo
+local HANG_PUSH_SPEED = 14 -- studs/s hacia afuera de la torre
+local HANG_PUSH_TIME = 0.35
 
 type State = "Idle" | "Charging" | "Airborne" | "Stumbling"
 
@@ -44,6 +56,9 @@ local baseHorizontal = Vector3.zero -- velocidad horizontal del lanzamiento
 local airDelta = Vector3.zero -- corrección acumulada con el control en el aire
 local lastSetHorizontal = Vector3.zero
 local collided = false
+local lastFallSpeed = 0 -- velocidad vertical en el cuadro anterior
+local stalledFor = 0
+local stalledFrames = 0
 local stumbleDirection = Vector3.zero
 local stumbleStart = 0
 local poseRemote: RemoteEvent? = nil
@@ -53,6 +68,9 @@ local lastTowerCheck = 0
 type Pose = "idle" | "charging" | "airborne"
 local currentPose: Pose = "idle"
 local fallingSince: number? = nil
+local hangingSince: number? = nil
+local hangPushUntil = 0
+local hangPushDirection = Vector3.zero
 
 local function flatten(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
@@ -79,20 +97,25 @@ local function setPose(pose: Pose)
 	end
 end
 
+-- En la largada de la carrera nadie se mueve hasta el "¡Ya!"
+local function isHeld(): boolean
+	return player:GetAttribute("RaceHold") == true
+end
+
 local function enterIdle()
 	state = "Idle"
 	fallingSince = nil
 	setPose("idle")
 	local hum = humanoid
 	if hum then
-		hum.WalkSpeed = Config.WalkSpeed
+		hum.WalkSpeed = if isHeld() then 0 else Config.WalkSpeed
 		hum.AutoRotate = true
 	end
 end
 
 local function startCharge()
 	local hum, hrp = humanoid, root
-	if state ~= "Idle" or not hum or not hrp or hum.Health <= 0 or CinematicPlayer.isPlaying() then
+	if state ~= "Idle" or not hum or not hrp or hum.Health <= 0 or CinematicPlayer.isPlaying() or isHeld() then
 		return
 	end
 	if not isGrounded(hum) then
@@ -111,7 +134,7 @@ end
 -- Torre sobre la que está parado el personaje. Se compara con cada tapa en lugar de tirar un rayo desde
 -- el centro del cuerpo: parado en el borde, el rayo pasa por al lado de la torre y no la encuentra.
 local function findTowerUnder(hrp: BasePart): number?
-	local course = workspace:FindFirstChild("Course")
+	local course = ActiveCourse.get()
 	if not course then
 		return nil
 	end
@@ -166,6 +189,9 @@ local function releaseCharge()
 	airDelta = Vector3.zero
 	lastSetHorizontal = baseHorizontal
 	collided = false
+	lastFallSpeed = velocity.Y
+	stalledFor = 0
+	stalledFrames = 0
 
 	state = "Airborne"
 	setPose("airborne")
@@ -204,11 +230,58 @@ local function onLanded(hum: Humanoid, hrp: BasePart)
 	end
 end
 
+-- Hacia dónde soltar a alguien enganchado: en contra del centro de la torre más cercana
+local function awayFromTower(hrp: BasePart): Vector3
+	local away = -flatten(hrp.CFrame.LookVector)
+	local nearest = math.huge
+	local course = ActiveCourse.get()
+	if course then
+		for _, cap in course:GetChildren() do
+			if cap:IsA("BasePart") and cap:GetAttribute("Index") then
+				local offset = flatten(hrp.Position - cap.Position)
+				if offset.Magnitude < nearest and offset.Magnitude < cap.Size.Magnitude then
+					nearest = offset.Magnitude
+					away = offset
+				end
+			end
+		end
+	end
+	return if away.Magnitude > 1e-3 then away.Unit else Vector3.zAxis
+end
+
+local function releaseFromEdge(hum: Humanoid, hrp: BasePart)
+	if isGrounded(hum) then
+		hangingSince = nil
+		hangPushUntil = 0
+		return
+	end
+	local now = os.clock()
+	if now < hangPushUntil then
+		local push = hangPushDirection * HANG_PUSH_SPEED
+		hrp.AssemblyLinearVelocity = Vector3.new(push.X, hrp.AssemblyLinearVelocity.Y, push.Z)
+		return
+	end
+	if hrp.Anchored or hrp.AssemblyLinearVelocity.Magnitude > HANG_SPEED then
+		hangingSince = nil
+		return
+	end
+	local since = hangingSince or now
+	hangingSince = since
+	if now - since >= HANG_DELAY then
+		hangingSince = nil
+		collided = true -- que el salto no lo vuelva a empujar contra la torre
+		hangPushDirection = awayFromTower(hrp)
+		hangPushUntil = now + HANG_PUSH_TIME
+	end
+end
+
 local function onHeartbeat(dt: number)
 	local hum, hrp = humanoid, root
 	if not hum or not hrp or hum.Health <= 0 then
 		return
 	end
+
+	releaseFromEdge(hum, hrp)
 
 	if state == "Idle" then
 		-- Si se cae caminando (sin haber saltado), también agita los brazos
@@ -248,6 +321,19 @@ local function onHeartbeat(dt: number)
 		end
 	elseif state == "Airborne" then
 		local current = hrp.AssemblyLinearVelocity
+
+		-- En el aire, la gravedad siempre acelera hacia abajo. Si no lo hace, algo lo está sosteniendo.
+		if current.Y - lastFallSpeed > -0.5 * workspace.Gravity * dt then
+			stalledFor += dt
+			stalledFrames += 1
+		else
+			stalledFor = 0
+			stalledFrames = 0
+		end
+		lastFallSpeed = current.Y
+		if stalledFrames >= STALL_FRAMES and stalledFor >= STALL_TIME and not FallController.isFalling() then
+			collided = true -- si aun así no cae, lo suelta releaseFromEdge
+		end
 
 		if not collided then
 			-- Si algo nos frenó o desvió (chocamos con una torre), dejamos de forzar la velocidad
@@ -362,6 +448,7 @@ function JumpController.start()
 	task.spawn(styleTouchButton)
 
 	RunService.Heartbeat:Connect(onHeartbeat)
+	player:GetAttributeChangedSignal("RaceHold"):Connect(enterIdle)
 
 	player.CharacterAdded:Connect(onCharacterAdded)
 	if player.Character then
