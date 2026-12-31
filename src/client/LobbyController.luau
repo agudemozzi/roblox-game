@@ -4,9 +4,11 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local CinematicPlayer = require(script.Parent.CinematicPlayer)
 local JumpController = require(script.Parent.JumpController)
 local ScoreboardController = require(script.Parent.ScoreboardController)
 
@@ -63,6 +65,26 @@ function LobbyController.start()
 		if input.KeyCode == Enum.KeyCode.ButtonY and not processed then
 			press()
 		end
+	end)
+
+	-- Al volver al lobby, la cámara arranca detrás del personaje para que se vean los portales.
+	-- La primera vez no hace falta: la acomoda la intro.
+	localPlayer.CharacterAdded:Connect(function(character: Model)
+		local root = character:WaitForChild("HumanoidRootPart", 10)
+		RunService.RenderStepped:Wait() -- que la cámara de Roblox ya esté siguiendo al personaje nuevo
+		RunService.RenderStepped:Wait()
+		local camera = workspace.CurrentCamera
+		if
+			not root
+			or not root:IsA("BasePart")
+			or not camera
+			or localPlayer:GetAttribute("Mode") ~= "lobby"
+			or CinematicPlayer.isPlaying()
+		then
+			return
+		end
+		local focus = root.Position + Vector3.new(0, 1.5, 0)
+		camera.CFrame = CFrame.lookAt(focus - root.CFrame.LookVector * 12 + Vector3.new(0, 3, 0), focus)
 	end)
 
 	Remotes.get("Teleport").OnClientEvent:Connect(function(target: unknown)
