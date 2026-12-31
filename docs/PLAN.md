@@ -351,9 +351,9 @@ Hacer nubes lindas solo con esferas tiene un límite: se ven como bolas, y a la 
 
 **1. Lobby**
 - Plataforma grande de piedra, con el mismo estilo que las primeras torres, detrás de la torre 0 y fuera del alcance de un salto. Está en el mismo servidor: se entra a un modo sin pantalla de carga.
-- Un portal por modo: **Clásico** (el recorrido infinito) y **Carrera** (cerrado hasta el paso 3). El fondo queda libre para el cartel y la tienda.
+- Un portal por modo: **Clásico** (el recorrido infinito) y **Carrera**. El fondo queda libre para el cartel y la tienda.
 - Al entrar al juego se aparece en el lobby. Al perder en el Clásico se reaparece directo en la torre 0. Para volver al lobby hay un botón (doble toque, porque termina la partida).
-- El servidor guarda el modo de cada jugador en su atributo `Mode` (`lobby` o `classic`). Código: `LobbyService`, `ModeService` y `LobbyController`.
+- El servidor guarda el modo de cada jugador en su atributo `Mode` (`lobby`, `classic` o `race`). Código: `LobbyService`, `ModeService` y `LobbyController`.
 - Durante la partida, los otros jugadores se vuelven semitransparentes cuando están cerca o tapan la vista (`NearbyFade`). En el lobby se ven normales.
 - **Rediseño (31/12/2026):** plataforma de 72 studs con emblema, muros rotos, columnas, pasto y braseros, y portales con arco, runas y remolino. Se genera con `assets/models/lobby/kit_lobby.py`; colores en `LobbyStyle.luau` y colisiones en `LobbyLayout.luau` (generado). El recorrido del Clásico se sigue viendo desde el lobby.
 - Tamaño de servidor: 10 a 12 jugadores. Se configura al publicar.
@@ -363,13 +363,24 @@ Hacer nubes lindas solo con esferas tiene un límite: se ven como bolas, y a la 
 - **Punto de control cada 10 torres** (coincide con las de descanso): al caer se sigue desde el último.
 - Gana el primero que llega a la meta; si se acaba el tiempo, el que llegó más lejos. Valores para empezar a probar: meta en la torre 50 y 5 minutos.
 - Al anotarse se sigue jugando al Clásico hasta que haya al menos 2 anotados.
+- **Implementación (31/12/2026):** `RaceService` (anotados, fases, puestos), `RaceCourse` (recorrido, puntos de control y meta), `RaceHud` (interfaz) y `ActiveCourse` (qué recorrido mira cada cliente). `Mode` suma el valor `race`. Los valores están en `Config` (`Race...`).
+- Uno se anota parándose en el portal naranja del lobby, o con el botón que aparece abajo cuando ya hay alguien anotado (también desde el Clásico). Con 2 anotados arranca una cuenta de 20 segundos para que se sume más gente, y al largar se corta la partida del Clásico (el récord queda).
+- Cuando llega el primero, los demás tienen 30 segundos para terminar. Si queda uno solo en carrera, gana. Después se vuelve al lobby.
+- El puesto lo define la torre más lejana alcanzada (aunque después se caiga); si empatan, quien llegó antes. En la carrera no se suman puntos ni récord.
+
+**Aceptación de la Carrera:**
+- Con un solo anotado no larga y se puede seguir jugando al Clásico.
+- Con 2, los dos largan juntos después del 3, 2, 1, y nadie se puede mover antes.
+- Al caer se reaparece en el último punto de control, mirando a la torre siguiente.
+- Al llegar uno a la meta se ve quién ganó, y los dos vuelven al lobby.
+- El botón Lobby (dos toques) abandona la carrera.
 
 **4. Tienda**
 - En el lobby. La segunda vida sería solo para el Clásico, para que la carrera no sea pagar para ganar. Falta decidir si una partida con vida comprada cuenta para el top global.
 
 **Aceptación del lobby:**
 - Al entrar, la intro termina en la plataforma, mirando a los dos portales, y no se ve el puntaje.
-- El portal del Clásico lleva a la torre 0; el de Carrera no deja pasar.
+- El portal del Clásico lleva a la torre 0; el de Carrera anota para la próxima carrera, sin mover al jugador.
 - Al perder en el Clásico se reaparece en la torre 0. Con el botón Lobby (dos toques) se vuelve a la plataforma, también en pleno salto.
 - Caerse del lobby devuelve al lobby, sin cartel de "Perdiste".
 - Con 2 jugadores en el Clásico, el otro se vuelve semitransparente al acercarse y normal al alejarse.

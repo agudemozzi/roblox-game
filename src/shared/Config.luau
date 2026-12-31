@@ -86,6 +86,17 @@ local Config = {
 
 	LobbyBoardOffset = Vector3.new(28.5, 0, 0.5), -- dónde va el cartel de récords (entre los dos pedestales)
 
+	-- Carrera
+	RaceMinPlayers = 2, -- anotados que hacen falta para que arranque
+	RaceCountdown = 20, -- segundos desde que hay suficientes anotados hasta la largada
+	RaceHoldTime = 3, -- segundos quietos en la largada (el 3, 2, 1)
+	RaceDuration = 300, -- segundos de carrera, como máximo
+	RaceFinishGrace = 30, -- y cuando llega el primero, los demás tienen esto para terminar
+	RaceResultsTime = 8, -- segundos que se ven los resultados antes de volver al lobby
+	RaceGoalTower = 50,
+	RaceCheckpointEvery = 10, -- igual que RestEvery: el punto de control cae en las torres de descanso
+	RaceDistance = 1000, -- studs entre la torre 0 del Clásico y la largada, para el lado del lobby
+
 	-- Otros jugadores cerca, durante la partida
 	NearbyTransparency = 0.7, -- 0 = se ven normales, 1 = invisibles
 	NearbyFadeStart = 6, -- studs: más cerca que esto, transparencia completa

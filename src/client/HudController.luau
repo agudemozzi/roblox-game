@@ -142,7 +142,7 @@ local function showBonus(advanced: number, gained: number)
 	bonusToken += 1
 	local token = bonusToken
 
-	bonusLabel.Text = `{level.name} +{gained}`
+	bonusLabel.Text = if gained > 0 then `{level.name} +{gained}` else level.name -- en la carrera no hay puntos
 	bonusLabel.TextColor3 = level.color
 	bonusLabel.TextTransparency = 0
 	bonusLabel.TextStrokeTransparency = 0
@@ -194,7 +194,7 @@ end
 function HudController.start()
 	buildGui()
 
-	-- En el lobby no hay partida: el puntaje se esconde
+	-- El puntaje es solo del Clásico (la carrera tiene su propia interfaz: RaceHud)
 	local function onModeChanged()
 		local playing = Players.LocalPlayer:GetAttribute("Mode") == "classic"
 		scoreLabel.Visible = playing

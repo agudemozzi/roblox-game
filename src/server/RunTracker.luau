@@ -10,11 +10,13 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local TowerFooting = require(ReplicatedStorage.Shared.TowerFooting)
+local TowerGenerator = require(ReplicatedStorage.Shared.TowerGenerator)
 local CourseService = require(script.Parent.CourseService)
 local HelmetService = require(script.Parent.HelmetService)
 local LobbyService = require(script.Parent.LobbyService)
+local RaceCourse = require(script.Parent.RaceCourse)
 
-export type Mode = "lobby" | "classic"
+export type Mode = "lobby" | "classic" | "race"
 
 type RunState = {
 	mode: Mode,
@@ -39,6 +41,7 @@ local VALIDATION_TIMEOUT = 1.5 -- la posición del cliente le llega al servidor 
 
 local states: { [Player]: RunState } = {}
 local recordListener: ((player: Player, points: number, tower: number) -> ())? = nil
+local raceListener: ((player: Player, tower: number) -> ())? = nil
 
 local landedRemote = Remotes.get("Landed")
 local runUpdateRemote = Remotes.get("RunUpdate")
@@ -48,7 +51,8 @@ local announceRemote = Remotes.get("Announce")
 local function syncCourse()
 	local indices = {}
 	for _, state in states do
-		table.insert(indices, state.current)
+		-- Los que están en la carrera avanzan por otro recorrido
+		table.insert(indices, if state.mode == "race" then 0 else state.current)
 	end
 	CourseService.sync(indices)
 end
@@ -73,6 +77,10 @@ local function syncLeaderstats(state: RunState)
 	state.bestStat.Value = state.best
 end
 
+local function towerOf(state: RunState, index: number)
+	return if state.mode == "race" then RaceCourse.getTower(index) else CourseService.getTower(index)
+end
+
 local function sendUpdate(player: Player, state: RunState, advanced: number, gained: number)
 	runUpdateRemote:FireClient(player, {
 		score = state.points,
@@ -84,8 +92,8 @@ local function sendUpdate(player: Player, state: RunState, advanced: number, gai
 end
 
 -- Devuelve nil si el personaje está sobre la tapa de la torre, o el motivo por el que no
-local function checkPosition(player: Player, index: number): string?
-	local tower = CourseService.getTower(index)
+local function checkPosition(player: Player, state: RunState, index: number): string?
+	local tower = towerOf(state, index)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -100,7 +108,7 @@ end
 
 -- Cada salto se puntúa por lo que avanzó desde la torre donde despegó, no desde la última validada.
 -- Así, varios saltitos seguidos de a una torre suman 1 + 1 + 1 aunque el servidor los confirme todos juntos.
-local function accept(player: Player, state: RunState, index: number)
+local function acceptClassic(player: Player, state: RunState, index: number)
 	while #state.pending > 0 and state.pending[1].to <= index do
 		local hop = table.remove(state.pending, 1) :: Hop
 		local advanced = hop.to - math.max(hop.from, state.current)
@@ -127,9 +135,34 @@ local function accept(player: Player, state: RunState, index: number)
 	syncCourse()
 end
 
+-- En la carrera no hay puntos ni récord: solo importa a qué torre llegó
+local function acceptRace(player: Player, state: RunState, index: number)
+	while #state.pending > 0 and state.pending[1].to <= index do
+		local hop = table.remove(state.pending, 1) :: Hop
+		local advanced = hop.to - math.max(hop.from, state.current)
+		if advanced > 0 then
+			state.current = hop.to
+			player.RespawnLocation = RaceCourse.getSpawn(RaceCourse.checkpointFor(state.current))
+			sendUpdate(player, state, advanced, 0)
+			local listener = raceListener
+			if listener then
+				listener(player, state.current)
+			end
+		end
+	end
+end
+
+local function accept(player: Player, state: RunState, index: number)
+	if state.mode == "race" then
+		acceptRace(player, state, index)
+	else
+		acceptClassic(player, state, index)
+	end
+end
+
 local function onLanded(player: Player, index: unknown)
 	local state = states[player]
-	if not state or state.mode ~= "classic" or typeof(index) ~= "number" or index % 1 ~= 0 then
+	if not state or state.mode == "lobby" or typeof(index) ~= "number" or index % 1 ~= 0 then
 		return
 	end
 	local from = math.max(state.reported, state.current)
@@ -142,12 +175,13 @@ local function onLanded(player: Player, index: unknown)
 	-- Revisamos varias veces: el servidor ve la posición del jugador con unas décimas de retraso
 	task.spawn(function()
 		local deadline = os.clock() + VALIDATION_TIMEOUT
+		local mode = state.mode
 		local reason: string? = nil
 		while os.clock() < deadline do
-			if states[player] ~= state or index <= state.current then
+			if states[player] ~= state or state.mode ~= mode or index <= state.current then
 				return -- murió, se fue o ya se contó un aterrizaje más lejano
 			end
-			reason = checkPosition(player, index)
+			reason = checkPosition(player, state, index)
 			if not reason then
 				accept(player, state, index)
 				return
@@ -173,6 +207,14 @@ local function onDied(player: Player)
 	if not state then
 		return
 	end
+	if state.mode == "race" then
+		-- En la carrera no se pierde: se sigue desde el último punto de control
+		state.current = RaceCourse.checkpointFor(state.current)
+		state.reported = state.current
+		table.clear(state.pending)
+		sendUpdate(player, state, 0, 0)
+		return
+	end
 	-- Caerse del lobby no es perder una partida: solo reaparece
 	if state.mode == "classic" then
 		runEndedRemote:FireClient(player, {
@@ -192,7 +234,13 @@ function RunTracker.setMode(player: Player, mode: Mode)
 		return
 	end
 	state.mode = mode
-	player.RespawnLocation = if mode == "classic" then CourseService.getSpawn() else LobbyService.getSpawn()
+	if mode == "race" then
+		player.RespawnLocation = RaceCourse.getSpawn(0)
+	elseif mode == "classic" then
+		player.RespawnLocation = CourseService.getSpawn()
+	else
+		player.RespawnLocation = LobbyService.getSpawn()
+	end
 	player:SetAttribute("Mode", mode)
 	resetRun(state)
 	sendUpdate(player, state, 0, 0)
@@ -201,6 +249,11 @@ end
 -- Avisa los puntos y la torre de la partida cada vez que alguien avanza (DataService decide si es récord)
 function RunTracker.onRecord(listener: (player: Player, points: number, tower: number) -> ())
 	recordListener = listener
+end
+
+-- Avisa cada torre nueva que alguien alcanza en la carrera
+function RunTracker.onRaceAdvance(listener: (player: Player, tower: number) -> ())
+	raceListener = listener
 end
 
 -- Récord guardado de otras veces. Puede llegar cuando el jugador ya está jugando.
@@ -240,7 +293,7 @@ local function onCharacterAdded(player: Player, character: Model)
 
 	local startTower = debugStartTower()
 	local state = states[player]
-	if state and startTower > 0 then
+	if state and startTower > 0 and state.mode ~= "race" then
 		-- Primero se crean las torres y se mueve al jugador; recién después se cambia su torre actual
 		-- (si no, el límite de caída de la torre de destino lo mataría antes de llegar)
 		CourseService.sync({ startTower })
@@ -270,10 +323,10 @@ local function onCharacterAdded(player: Player, character: Model)
 	end)
 end
 
--- Torre actual del jugador en esta partida (0 si no tiene)
-function RunTracker.getCurrentTower(player: Player): number
+-- Torre en la que está el jugador, en el recorrido de su modo (en el lobby, la 0 del Clásico)
+function RunTracker.getTower(player: Player): TowerGenerator.TowerData?
 	local state = states[player]
-	return if state then state.current else 0
+	return if state then towerOf(state, state.current) else nil
 end
 
 function RunTracker.start()

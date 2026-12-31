@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local JumpPhysics = require(ReplicatedStorage.Shared.JumpPhysics)
+local ActiveCourse = require(script.Parent.ActiveCourse)
 local CinematicPlayer = require(script.Parent.CinematicPlayer)
 local FallController = require(script.Parent.FallController)
 local PoseAnimator = require(script.Parent.PoseAnimator)
@@ -79,20 +80,25 @@ local function setPose(pose: Pose)
 	end
 end
 
+-- En la largada de la carrera nadie se mueve hasta el "¡Ya!"
+local function isHeld(): boolean
+	return player:GetAttribute("RaceHold") == true
+end
+
 local function enterIdle()
 	state = "Idle"
 	fallingSince = nil
 	setPose("idle")
 	local hum = humanoid
 	if hum then
-		hum.WalkSpeed = Config.WalkSpeed
+		hum.WalkSpeed = if isHeld() then 0 else Config.WalkSpeed
 		hum.AutoRotate = true
 	end
 end
 
 local function startCharge()
 	local hum, hrp = humanoid, root
-	if state ~= "Idle" or not hum or not hrp or hum.Health <= 0 or CinematicPlayer.isPlaying() then
+	if state ~= "Idle" or not hum or not hrp or hum.Health <= 0 or CinematicPlayer.isPlaying() or isHeld() then
 		return
 	end
 	if not isGrounded(hum) then
@@ -111,7 +117,7 @@ end
 -- Torre sobre la que está parado el personaje. Se compara con cada tapa en lugar de tirar un rayo desde
 -- el centro del cuerpo: parado en el borde, el rayo pasa por al lado de la torre y no la encuentra.
 local function findTowerUnder(hrp: BasePart): number?
-	local course = workspace:FindFirstChild("Course")
+	local course = ActiveCourse.get()
 	if not course then
 		return nil
 	end
@@ -362,6 +368,7 @@ function JumpController.start()
 	task.spawn(styleTouchButton)
 
 	RunService.Heartbeat:Connect(onHeartbeat)
+	player:GetAttributeChangedSignal("RaceHold"):Connect(enterIdle)
 
 	player.CharacterAdded:Connect(onCharacterAdded)
 	if player.Character then

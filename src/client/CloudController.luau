@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local ActiveCourse = require(script.Parent.ActiveCourse)
 
 type Layer = {
 	part: BasePart,
@@ -247,23 +248,16 @@ local function applyLook()
 	end
 end
 
-local function towerTopY(index: number): number?
-	local course = workspace:FindFirstChild("Course")
-	local cap = course and course:FindFirstChild(`Tower{index}`)
-	local topY = cap and cap:GetAttribute("TopY")
-	return if typeof(topY) == "number" then topY else nil
-end
-
 -- Altura de la niebla para una torre: CloudDepth por debajo de ella, o más si alguna de las próximas
 -- es tan baja que la niebla podría taparla
 local function seaLevel(index: number): number?
-	local topY = towerTopY(index)
+	local topY = ActiveCourse.towerTopY(index)
 	if not topY then
 		return nil
 	end
 	local level = topY - Config.CloudDepth
 	for ahead = 1, Config.CloudLookAhead do
-		local nextTopY = towerTopY(index + ahead)
+		local nextTopY = ActiveCourse.towerTopY(index + ahead)
 		if nextTopY then
 			level = math.min(level, nextTopY - Config.CloudClearance - Config.CloudTop)
 		end
@@ -311,16 +305,30 @@ local function removeCollar(instance: Instance)
 	cell.part:Destroy()
 end
 
-local function watchCourse()
-	local course = workspace:WaitForChild("Course", 30)
+-- Solo llevan niebla al pie las torres del recorrido en el que está el jugador
+local function watchCourse(name: string)
+	local course = workspace:WaitForChild(name, 30)
 	if not course then
 		return
 	end
-	course.ChildAdded:Connect(addCollar)
-	course.ChildRemoved:Connect(removeCollar)
-	for _, child in course:GetChildren() do
-		addCollar(child)
+	local function sync()
+		local active = ActiveCourse.get() == course
+		for _, child in course:GetChildren() do
+			if active then
+				addCollar(child)
+			else
+				removeCollar(child)
+			end
+		end
 	end
+	course.ChildAdded:Connect(function(child: Instance)
+		if ActiveCourse.get() == course then
+			addCollar(child)
+		end
+	end)
+	course.ChildRemoved:Connect(removeCollar)
+	localPlayer:GetAttributeChangedSignal("Mode"):Connect(sync)
+	sync()
 end
 
 -- Altura actual del mar de niebla
@@ -367,7 +375,8 @@ function CloudController.start()
 	placeLayers(Vector3.zero, 0)
 	placeCells(Vector3.zero)
 	folder.Parent = workspace
-	task.spawn(watchCourse)
+	task.spawn(watchCourse, "Course")
+	task.spawn(watchCourse, "RaceCourse")
 
 	Remotes.get("RunUpdate").OnClientEvent:Connect(function(data: unknown)
 		if typeof(data) == "table" and typeof(data.tower) == "number" then
