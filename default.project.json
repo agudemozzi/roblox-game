@@ -30,6 +30,11 @@
     "ServerStorage": {
       "TowerAssets": {
         "$path": "assets/models/towers/TowerAssets.rbxm"
+      },
+      "LobbyAssets": {
+        "$path": {
+          "optional": "assets/models/lobby/LobbyAssets.rbxm"
+        }
       }
     }
   }

@@ -355,7 +355,7 @@ Hacer nubes lindas solo con esferas tiene un límite: se ven como bolas, y a la 
 - Al entrar al juego se aparece en el lobby. Al perder en el Clásico se reaparece directo en la torre 0. Para volver al lobby hay un botón (doble toque, porque termina la partida).
 - El servidor guarda el modo de cada jugador en su atributo `Mode` (`lobby` o `classic`). Código: `LobbyService`, `ModeService` y `LobbyController`.
 - Durante la partida, los otros jugadores se vuelven semitransparentes cuando están cerca o tapan la vista (`NearbyFade`). En el lobby se ven normales.
-- **Rediseño pendiente (31/12/2026):** plataforma más grande y con más detalles, y portales menos cuadrados. Se modela en Blender a partir de imágenes de referencia. El recorrido del Clásico se sigue viendo desde el lobby.
+- **Rediseño (31/12/2026):** plataforma de 72 studs con emblema, muros rotos, columnas, pasto y braseros, y portales con arco, runas y remolino. Se genera con `assets/models/lobby/kit_lobby.py`; colores en `LobbyStyle.luau` y colisiones en `LobbyLayout.luau` (generado). El recorrido del Clásico se sigue viendo desde el lobby.
 - Tamaño de servidor: 10 a 12 jugadores. Se configura al publicar.
 
 **3. Carrera**

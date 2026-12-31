@@ -81,12 +81,10 @@ local Config = {
 	MaxSkip = 5, -- máximo de torres que cuenta un solo salto
 	AnnounceMinTowers = 3, -- desde cuántas torres en un salto se avisa en el chat a todos
 
-	-- Lobby
-	LobbySide = 32, -- tamaño de la plataforma (raíz de su área, como las tapas de las torres)
-	LobbyDistance = 110, -- studs entre su centro y la torre 0: tiene que quedar fuera del alcance de un salto
-	LobbyPortalOffset = 9.5, -- studs desde el centro hasta los portales
+	-- Lobby (el tamaño y los portales salen del modelo: src/server/LobbyLayout.luau)
+	LobbyDistance = 125, -- studs entre su centro y la torre 0: tiene que quedar fuera del alcance de un salto
 
-	LobbyBoardOffset = Vector3.new(10, 0, -8), -- dónde va el cartel de récords, desde el centro
+	LobbyBoardOffset = Vector3.new(28.5, 0, 0.5), -- dónde va el cartel de récords (entre los dos pedestales)
 
 	-- Otros jugadores cerca, durante la partida
 	NearbyTransparency = 0.7, -- 0 = se ven normales, 1 = invisibles
