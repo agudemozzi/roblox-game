@@ -42,7 +42,7 @@ local function makeTower(parent: Instance, data: TowerData): { BasePart }
 	cap:SetAttribute("Yaw", data.yaw)
 	cap.Parent = parent
 
-	-- En la torre 0 aparecen los jugadores
+	-- En la torre 0 reaparecen los que están jugando al Clásico (ver RunTracker.setMode)
 	if data.index == 0 then
 		local spawn = Instance.new("SpawnLocation")
 		spawn.Name = "Spawn"
@@ -55,7 +55,8 @@ local function makeTower(parent: Instance, data: TowerData): { BasePart }
 		spawn.Duration = 0
 		spawn.AllowTeamChangeOnTouch = false
 		spawn.Size = Vector3.new(6, 0.2, 6)
-		spawn.Position = data.center - Vector3.new(0, 0.1, 0)
+		-- Mirando hacia el recorrido (+Z)
+		spawn.CFrame = CFrame.new(data.center - Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, math.pi, 0)
 		local decal = spawn:FindFirstChildOfClass("Decal")
 		if decal then
 			decal.Transparency = 1
@@ -102,6 +103,12 @@ function CourseService.build()
 		end
 	end
 	print(`[Course] listo (semilla {seed})`)
+end
+
+-- Dónde reaparecen los que están jugando en el recorrido
+function CourseService.getSpawn(): SpawnLocation?
+	local spawn = course and course:FindFirstChild("Spawn")
+	return if spawn and spawn:IsA("SpawnLocation") then spawn else nil
 end
 
 function CourseService.getTower(index: number): TowerData?

@@ -1,0 +1,81 @@
+--!strict
+-- Lado del cliente del lobby: mueve al personaje cuando entra a un portal y muestra el botón para volver
+-- (en el joystick, Y). Volver termina la partida, así que hay que tocarlo dos veces.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local JumpController = require(script.Parent.JumpController)
+local ScoreboardController = require(script.Parent.ScoreboardController)
+
+local LobbyController = {}
+
+local CONFIRM_TIME = 2.5 -- segundos para el segundo toque
+local BUTTON_TEXT = "Lobby"
+local CONFIRM_TEXT = "¿Salir?"
+
+local localPlayer = Players.LocalPlayer
+
+function LobbyController.start()
+	local returnRemote = Remotes.get("ReturnToLobby")
+	local confirmToken = 0
+	local confirming = false
+	local button: TextButton
+
+	local function stopConfirming()
+		confirmToken += 1
+		confirming = false
+		button.Text = BUTTON_TEXT
+	end
+
+	local function press()
+		if localPlayer:GetAttribute("Mode") ~= "classic" then
+			return
+		end
+		if confirming then
+			stopConfirming()
+			returnRemote:FireServer()
+			return
+		end
+		confirming = true
+		confirmToken += 1
+		local token = confirmToken
+		button.Text = CONFIRM_TEXT
+		task.delay(CONFIRM_TIME, function()
+			if token == confirmToken then
+				stopConfirming()
+			end
+		end)
+	end
+
+	button = ScoreboardController.addButton("Lobby", BUTTON_TEXT, 84, press)
+
+	local function onModeChanged()
+		button.Visible = localPlayer:GetAttribute("Mode") == "classic"
+		stopConfirming()
+	end
+	localPlayer:GetAttributeChangedSignal("Mode"):Connect(onModeChanged)
+	onModeChanged()
+
+	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+		if input.KeyCode == Enum.KeyCode.ButtonY and not processed then
+			press()
+		end
+	end)
+
+	Remotes.get("Teleport").OnClientEvent:Connect(function(target: unknown)
+		local character = localPlayer.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if typeof(target) ~= "CFrame" or not character or not root or not root:IsA("BasePart") then
+			return
+		end
+		character:PivotTo(target)
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+		JumpController.reset()
+	end)
+end
+
+return LobbyController

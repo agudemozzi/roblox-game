@@ -342,6 +342,12 @@ local function styleTouchButton()
 	end
 end
 
+-- Después de mover al personaje de lugar (por ejemplo, al entrar a un portal): corta el salto o la carga
+function JumpController.reset()
+	lastReported = 0
+	enterIdle()
+end
+
 function JumpController.start()
 	poseRemote = Remotes.get("PoseState")
 	landedRemote = Remotes.get("Landed")

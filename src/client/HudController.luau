@@ -194,6 +194,15 @@ end
 function HudController.start()
 	buildGui()
 
+	-- En el lobby no hay partida: el puntaje se esconde
+	local function onModeChanged()
+		local playing = Players.LocalPlayer:GetAttribute("Mode") == "classic"
+		scoreLabel.Visible = playing
+		infoLabel.Visible = playing
+	end
+	Players.LocalPlayer:GetAttributeChangedSignal("Mode"):Connect(onModeChanged)
+	onModeChanged()
+
 	Remotes.get("RunUpdate").OnClientEvent:Connect(function(data: unknown)
 		if typeof(data) ~= "table" then
 			return

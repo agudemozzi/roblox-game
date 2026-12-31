@@ -31,6 +31,7 @@ local localPlayer = Players.LocalPlayer
 local rows: { [Player]: Row } = {}
 local panel: Frame
 local list: ScrollingFrame
+local toolbar: Frame
 local button: TextButton
 local scale: UIScale
 local refreshQueued = false
@@ -162,6 +163,23 @@ local function setOpen(open: boolean)
 	button.Text = if open then "Ocultar tabla" else "Ver puntajes"
 end
 
+local function makeButton(name: string, text: string, width: number): TextButton
+	local newButton = Instance.new("TextButton")
+	newButton.Name = name
+	newButton.Size = UDim2.fromOffset(width, BUTTON_HEIGHT)
+	newButton.BackgroundColor3 = PANEL_COLOR
+	newButton.BackgroundTransparency = 0.25
+	newButton.BorderSizePixel = 0
+	newButton.Font = Enum.Font.GothamBold
+	newButton.TextSize = 14
+	newButton.TextColor3 = TEXT_COLOR
+	newButton.Text = text
+	newButton.Selectable = false -- que el botón A del joystick siga siendo solo para saltar
+	addCorner(newButton)
+	newButton.Parent = toolbar
+	return newButton
+end
+
 local function buildGui()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "Scoreboard"
@@ -178,20 +196,20 @@ local function buildGui()
 	scale = Instance.new("UIScale")
 	scale.Parent = root
 
-	button = Instance.new("TextButton")
-	button.Name = "Toggle"
-	button.AnchorPoint = Vector2.new(1, 0)
-	button.Position = UDim2.fromScale(1, 0)
-	button.Size = UDim2.fromOffset(120, BUTTON_HEIGHT)
-	button.BackgroundColor3 = PANEL_COLOR
-	button.BackgroundTransparency = 0.25
-	button.BorderSizePixel = 0
-	button.Font = Enum.Font.GothamBold
-	button.TextSize = 14
-	button.TextColor3 = TEXT_COLOR
-	button.Selectable = false -- que el botón A del joystick siga siendo solo para saltar
-	button.Parent = root
-	addCorner(button)
+	-- Fila de botones, pegada a la derecha. Los que se agregan después quedan a la izquierda.
+	toolbar = Instance.new("Frame")
+	toolbar.Name = "Toolbar"
+	toolbar.Size = UDim2.fromScale(1, 1)
+	toolbar.BackgroundTransparency = 1
+	toolbar.Parent = root
+	local toolbarLayout = Instance.new("UIListLayout")
+	toolbarLayout.FillDirection = Enum.FillDirection.Horizontal
+	toolbarLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+	toolbarLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	toolbarLayout.Padding = UDim.new(0, GAP)
+	toolbarLayout.Parent = toolbar
+
+	button = makeButton("Toggle", "", 120)
 
 	panel = Instance.new("Frame")
 	panel.Name = "Panel"
@@ -228,6 +246,16 @@ local function buildGui()
 
 	gui.Parent = localPlayer:WaitForChild("PlayerGui")
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateSize)
+end
+
+-- Agrega un botón a la izquierda del de la tabla
+function ScoreboardController.addButton(name: string, text: string, width: number, onPressed: () -> ()): TextButton
+	local newButton = makeButton(name, text, width)
+	newButton.LayoutOrder = -1
+	newButton.Activated:Connect(function()
+		onPressed()
+	end)
+	return newButton
 end
 
 function ScoreboardController.start()

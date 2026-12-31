@@ -9,11 +9,15 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Fall = require(ReplicatedStorage.Shared.Fall)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local CourseService = require(script.Parent.CourseService)
+local LobbyService = require(script.Parent.LobbyService)
+local ModeService = require(script.Parent.ModeService)
 local RunTracker = require(script.Parent.RunTracker)
 
 Players.RespawnTime = Config.RespawnTime
 CourseService.build()
+LobbyService.build()
 RunTracker.start()
+ModeService.start()
 
 -- Los jugadores no chocan entre sí (se ven pero se atraviesan)
 local PLAYERS_GROUP = "Players"

@@ -21,7 +21,7 @@ Convención de nombres de Rojo:
 
 ## El juego
 
-Saltás entre torres cargando el salto: cuanto más tiempo mantenés apretado, más lejos llegás, pero no ves dónde vas a caer. Si errás, caés entre las nubes y volvés a empezar. El plan completo está en [`docs/PLAN.md`](docs/PLAN.md).
+Al entrar aparecés en el lobby, una plataforma con un portal por modo de juego. En el Clásico, saltás entre torres cargando el salto: cuanto más tiempo mantenés apretado, más lejos llegás, pero no ves dónde vas a caer. Si errás, caés entre las nubes y volvés a empezar. El plan completo está en [`docs/PLAN.md`](docs/PLAN.md).
 
 | | PC | Celular |
 |---|---|---|

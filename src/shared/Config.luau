@@ -81,6 +81,16 @@ local Config = {
 	MaxSkip = 5, -- máximo de torres que cuenta un solo salto
 	AnnounceMinTowers = 3, -- desde cuántas torres en un salto se avisa en el chat a todos
 
+	-- Lobby
+	LobbySide = 32, -- tamaño de la plataforma (raíz de su área, como las tapas de las torres)
+	LobbyDistance = 110, -- studs entre su centro y la torre 0: tiene que quedar fuera del alcance de un salto
+	LobbyPortalOffset = 9.5, -- studs desde el centro hasta los portales
+
+	-- Otros jugadores cerca, durante la partida
+	NearbyTransparency = 0.7, -- 0 = se ven normales, 1 = invisibles
+	NearbyFadeStart = 6, -- studs: más cerca que esto, transparencia completa
+	NearbyFadeEnd = 14, -- y a partir de esto se ven normales
+
 	-- Recorrido
 	StartTowerSide = 12,
 	TowersAhead = 15, -- torres que se mantienen creadas por delante de cada jugador
